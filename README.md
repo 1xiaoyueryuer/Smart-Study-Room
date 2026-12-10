@@ -186,7 +186,9 @@ cd Smart-Study-Room
 
    或使用 `STUDYROOM_SSL_ENABLED`、`STUDYROOM_SSL_KEY_STORE`、`STUDYROOM_SSL_KEY_STORE_PASSWORD`、`STUDYROOM_SSL_KEY_STORE_TYPE`、`STUDYROOM_SSL_KEY_ALIAS`。
 
-3. 重启后使用 `https://主机IP:端口` 打开；管理端“局域网”页的接入地址和二维码会自动变为 https。
+   如果手机 HTTPS 是另一个实例（例如桌面管理页在 HTTP 8081、手机端在 HTTPS 8443），在桌面实例的本地配置增加 `studyroom.mobile-url=https://192.168.43.111:8443`（或环境变量 `STUDYROOM_MOBILE_URL`），局域网页的“手机端扫码地址”和二维码就会指向该 HTTPS 地址；不配置时仍使用当前服务自身地址。
+
+3. 重启后使用 `https://主机IP:端口` 打开；管理端“局域网”页的接入地址和二维码会自动变为 https（独立手机端实例见上条 `studyroom.mobile-url`）。
 4. 手机安装并信任本地 CA 后再打开 HTTPS 地址：Android 在“设置 → 安全 → 加密与凭据 → 安装证书 → CA 证书”；iOS 安装描述文件后在“关于 → 证书信任设置”启用完全信任。建议使用 Chrome/Safari，微信内置浏览器可能不支持摄像头。摄像头扫码使用 GitHub 项目 [qr-scanner](https://github.com/nimiq/qr-scanner)（移动端优先 BarcodeDetector，回退 Worker+ZXing）；图片上传仍由既有 ZXing 在本机解码。
 
 公共 CA 不能为私有 IP 签发证书，所以局域网场景需要本地 CA 手动信任；CA 私钥只放 `.local/` 或独立 secrets 目录，不提交、不外传。该模式面向教学演示，不替代正式证书、反向代理、HTTPS 公网防护或校园统一认证。
@@ -214,7 +216,7 @@ cd Smart-Study-Room
 
 前端热更新（可选）：在 `frontend/` 执行 `npm ci` 与 `npm run dev`，访问 <http://127.0.0.1:5173>，`/api` 自动代理到后端 8080 端口。
 
-常用环境变量：`STUDYROOM_HOST_PORT`（应用端口，默认 8080）、`STUDYROOM_SERVER_ADDRESS`（监听地址，默认 127.0.0.1；局域网访问改为 0.0.0.0）、`STUDYROOM_DB_URL` / `_USERNAME` / `_PASSWORD`、`STUDYROOM_REDIS_HOST` / `_PORT` / `_PASSWORD` / `_DATABASE`、`STUDYROOM_JWT_SECRET`（必填，≥32 字符随机串）、`STUDYROOM_SEED`、`STUDYROOM_SCHEDULER_ENABLED`、`STUDYROOM_SSL_ENABLED` / `STUDYROOM_SSL_KEY_STORE` / `STUDYROOM_SSL_KEY_STORE_PASSWORD` / `STUDYROOM_SSL_KEY_STORE_TYPE` / `STUDYROOM_SSL_KEY_ALIAS`（可选 HTTPS）、`STUDYROOM_MAVEN`（指定 `mvn.cmd` 路径）。
+常用环境变量：`STUDYROOM_HOST_PORT`（应用端口，默认 8080）、`STUDYROOM_SERVER_ADDRESS`（监听地址，默认 127.0.0.1；局域网访问改为 0.0.0.0）、`STUDYROOM_DB_URL` / `_USERNAME` / `_PASSWORD`、`STUDYROOM_REDIS_HOST` / `_PORT` / `_PASSWORD` / `_DATABASE`、`STUDYROOM_JWT_SECRET`（必填，≥32 字符随机串）、`STUDYROOM_SEED`、`STUDYROOM_SCHEDULER_ENABLED`、`STUDYROOM_SSL_ENABLED` / `STUDYROOM_SSL_KEY_STORE` / `STUDYROOM_SSL_KEY_STORE_PASSWORD` / `STUDYROOM_SSL_KEY_STORE_TYPE` / `STUDYROOM_SSL_KEY_ALIAS`（可选 HTTPS）、`STUDYROOM_MOBILE_URL`（可选，管理页二维码/接入地址指向独立手机端地址）、`STUDYROOM_MAVEN`（指定 `mvn.cmd` 路径）。
 
 若本机没有名为 `my-redis` 的 Redis 容器，可改用 `docker compose --profile extra-redis up -d redis` 另起 6380 实例并同步修改本地配置，或连接自行管理的 Redis 7.x；`./scripts/Start.ps1 -SkipContainers` 可跳过容器启动。
 

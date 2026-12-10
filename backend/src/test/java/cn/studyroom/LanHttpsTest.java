@@ -17,7 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class LanHttpsTest {
     @Test void secureInfoAndQrUseHttps() throws Exception {
         var service=new LanService(null,null,null,
-                Clock.fixed(Instant.parse("2026-11-26T14:00:00Z"),ZoneOffset.UTC),"192.168.1.50",8443,true);
+                Clock.fixed(Instant.parse("2026-11-26T14:00:00Z"),ZoneOffset.UTC),"192.168.1.50",8443,true,"");
         var info=service.info("192.168.1.23");
         @SuppressWarnings("unchecked") var server=(Map<String,Object>)info.get("server");
         assertEquals(true,server.get("secure"));
@@ -27,6 +27,21 @@ class LanHttpsTest {
         assertEquals("https://192.168.1.50:8443",links.get(0).get("url"));
         assertEquals("https://192.168.1.50:8443",decode(service.qrPng()));
         assertTrue(String.valueOf(info.get("hint")).contains("HTTPS"));
+    }
+    @Test void configuredMobileUrlOverridesPrimaryAndQr() throws Exception {
+        var service=new LanService(null,null,null,
+                Clock.fixed(Instant.parse("2026-11-26T14:00:00Z"),ZoneOffset.UTC),"192.168.1.50",8081,false,"https://192.168.43.111:8443");
+        var info=service.info("192.168.1.23");
+        @SuppressWarnings("unchecked") var server=(Map<String,Object>)info.get("server");
+        assertEquals(false,server.get("secure"));
+        assertEquals(true,server.get("mobile_secure"));
+        assertEquals(true,server.get("mobile_configured"));
+        assertEquals("https://192.168.43.111:8443",info.get("primary_url"));
+        assertEquals("https://192.168.43.111:8443",info.get("mobile_url"));
+        @SuppressWarnings("unchecked") var links=(List<Map<String,Object>>)info.get("links");
+        assertEquals("http://192.168.1.50:8081",links.get(0).get("url"));
+        assertEquals("https://192.168.43.111:8443",decode(service.qrPng()));
+        assertTrue(String.valueOf(info.get("hint")).contains("https://192.168.43.111:8443"));
     }
     private static String decode(byte[] png) throws Exception {
         assertArrayEquals(new byte[]{(byte)137,80,78,71,13,10,26,10},java.util.Arrays.copyOf(png,8));
