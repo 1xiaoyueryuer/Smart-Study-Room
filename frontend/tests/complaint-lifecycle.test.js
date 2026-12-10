@@ -1,4 +1,4 @@
-import {recordTestImport} from './record-fixtures.js'
+import {pageFixture,recordTestImport} from './record-fixtures.js'
 import * as reviewManagement from '../src/composables/reviewManagement.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -10,6 +10,7 @@ import * as ssr from 'vue/server-renderer'
 import { compileTemplate,parse } from '@vue/compiler-sfc'
 import { ownerComplaintActions,complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses } from '../src/composables/complaintForm.js'
 import { formatCampusDateTime } from '../src/composables/campusDateTime.js'
+import * as complaintVisibility from '../src/composables/complaintVisibility.js'
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 const awaiting=()=>({id:88,version:3,type:'service',status:'awaiting_confirmation',allowed_actions:['confirm','object'],server_now:'2026-10-30T10:00:00.000001+08:00',campus_zone:'Asia/Shanghai',description:'工程模拟情况',context_snapshot:null,submitted_at:'2026-10-29T08:00+08:00',attachment_count:0,attachments:[],events:[],current_feedback:{id:5,result:'工程模拟公开结果',basis:'工程模拟公开依据',feedback_at:'2026-10-30T09:00+08:00',deadline:'2026-11-06T09:00+08:00',response_type:null,responded_at:null,actor_display_name:'模拟管理员'}})
 async function script(file,mocks,exports,extra={}){const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],context=vm.createContext(extra),module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context});await module.link(specifier=>{const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('useServiceTargetClock.js')?{useServiceTargetClock:()=>({progress:()=>null})}:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return module.namespace}
@@ -17,8 +18,8 @@ async function owner(overrides={}){
   const calls=[],cleanup=[];let state=awaiting(),uuid=0,routeChanged
   const props={id:'88'}
   const write=action=>async(id,body)=>{calls.push([action,id,body]);state={...state,version:state.version+1,status:action==='object'?'processing':action==='withdraw'?'withdrawn':'closed',allowed_actions:[],closure_type:action==='confirm'?'confirmed':null,events:[{id:10,type:action==='object'?'objected':action==='withdraw'?'withdrawn':'confirmed',description:body.description}]};return{data:{operation_id:body.operation_id,event_id:10,replayed:false,complaint:state}}}
-  const api={getComplaint:async id=>{calls.push(['detail',id]);return{data:structuredClone(state)}},withdrawComplaint:write('withdraw'),confirmComplaintFeedback:write('confirm'),objectComplaintFeedback:write('object'),...overrides}
-  const page=await script('../src/views/ComplaintDetailView.vue',{vue:{ref,computed,onBeforeUnmount:fn=>cleanup.push(fn),watch:(source,fn)=>{routeChanged=fn;fn()}},'../api/complaint':api,'../composables/complaintForm.js':{ownerComplaintActions},'../components/ui/feedback':{confirmDialog:overrides.confirmDialog|| (async()=>{})}},'record,loading,error,description,submitting,unknown,readPending,pending,actionError,writeNotice,actions,busy,load,act,retryUnknown,refresh',{defineProps:()=>props,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`}})
+  const api={getCampusComplaintPhoto:async()=>new Blob(),getCampusComplaintThumbnail:async()=>new Blob(),getComplaint:async id=>{calls.push(['detail',id]);return{data:structuredClone(state)}},withdrawComplaint:write('withdraw'),confirmComplaintFeedback:write('confirm'),objectComplaintFeedback:write('object'),updateComplaintVisibility:async(id,body)=>{calls.push(['visibility',id,body]);state={...state,...body,version:state.version+1};return{data:structuredClone(state)}},...overrides}
+  const page=await script('../src/views/ComplaintDetailView.vue',{vue:{ref,computed,onBeforeUnmount:fn=>cleanup.push(fn),watch:(source,fn)=>{routeChanged=fn;fn()}},'../api/complaint':api,'../composables/complaintForm.js':{ownerComplaintActions},'../composables/complaintVisibility.js':complaintVisibility,'../components/ui/feedback':{confirmDialog:overrides.confirmDialog|| (async()=>{})}},'record,loading,error,description,submitting,unknown,readPending,pending,actionError,writeNotice,actions,busy,load,act,retryUnknown,refresh,editVisibility,saveVisibility,confirmVisibility,visibilityDraft,visibilityPreview,visibilityError',{defineProps:()=>props,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`}})
   await tick();return{...page,calls,cleanup,setState(value){state=value},changeId(value){props.id=value;routeChanged()}}
 }
 test('owner actions use server permission flags without browser date guesses and terminal states have no writes',()=>{
@@ -27,8 +28,99 @@ test('owner actions use server permission flags without browser date guesses and
   assert.deepEqual(ownerComplaintActions({...awaiting(),status:'closed',allowed_actions:['confirm','object']}),[])
   assert.deepEqual(ownerComplaintActions({status:'processing'}),[])
 })
+test('campus photo loads only its thumbnail until opened and discards a closed preview response', async () => {
+  const thumbnails = [], fullImages = [], revoked = [], cleanup = []
+  const photoId = '11111111-1111-4111-8111-111111111111'
+  const thumbnail = new Blob(['thumbnail']), full = new Blob(['full'])
+  const props = {
+    attachment: { id: photoId },
+    loadContent: async id => { thumbnails.push(id); return thumbnail },
+    loadPreview: (id, signal) => new Promise(resolve => fullImages.push({ id, signal, resolve }))
+  }
+  const page = await script('../src/components/ProtectedAttachment.vue', {
+    vue: { ref, watch: vue.watch, onBeforeUnmount: fn => cleanup.push(fn) },
+    '../api/complaint': { getComplaintAttachment: () => assert.fail('Unexpected original attachment request') }
+  }, 'url,previewOpen,previewUrl,previewLoading', {
+    defineProps: () => props,
+    AbortController,
+    URL: {
+      createObjectURL: blob => blob === thumbnail ? 'blob:thumbnail' : 'blob:full',
+      revokeObjectURL: url => revoked.push(url)
+    }
+  })
+  await tick()
+  assert.deepEqual(thumbnails, [photoId])
+  assert.equal(page.url.value, 'blob:thumbnail')
+  assert.equal(fullImages.length, 0)
+
+  page.previewOpen.value = true
+  await vue.nextTick()
+  assert.equal(fullImages[0].id, photoId)
+  assert.equal(page.previewLoading.value, true)
+  page.previewOpen.value = false
+  await vue.nextTick()
+  assert.equal(fullImages[0].signal.aborted, true)
+  fullImages[0].resolve(full)
+  await tick()
+  assert.equal(page.previewUrl.value, '')
+
+  page.previewOpen.value = true
+  await vue.nextTick()
+  fullImages[1].resolve(full)
+  await tick()
+  assert.equal(page.previewUrl.value, 'blob:full')
+  cleanup.forEach(fn => fn())
+  assert.deepEqual(revoked, ['blob:full', 'blob:thumbnail'])
+})
+test('owner publication preserves previewed details and selected photos and clears them when made private', async () => {
+  const page = await owner()
+  const firstPhoto = '11111111-1111-4111-8111-111111111111'
+  const secondPhoto = '22222222-2222-4222-8222-222222222222'
+  page.setState({ ...awaiting(), attachments: [{ id: firstPhoto }, { id: secondPhoto }] })
+  await page.refresh()
+  page.editVisibility()
+  assert.equal(page.visibilityDraft.value.visibility, 'private')
+  page.visibilityDraft.value.visibility = 'campus'
+  page.visibilityDraft.value.summary = '  照明需检修  '
+  page.visibilityDraft.value.details = '  B 区靠窗的台灯无法打开。  '
+  page.visibilityDraft.value.photoIds.push(secondPhoto)
+  await page.saveVisibility()
+  assert.equal(page.visibilityPreview.value, true)
+  assert.equal(page.calls.some(call => call[0] === 'visibility'), false)
+  await page.confirmVisibility()
+  const fields = page.calls.find(call => call[0] === 'visibility')[2]
+  assert.deepEqual({ ...fields, public_attachment_ids: Array.from(fields.public_attachment_ids) }, {
+    version: 3, visibility: 'campus', public_summary: '照明需检修',
+    public_details: 'B 区靠窗的台灯无法打开。', public_attachment_ids: [secondPhoto]
+  })
+  assert.equal(page.record.value.public_summary, '照明需检修')
+  page.editVisibility()
+  assert.deepEqual(Array.from(page.visibilityDraft.value.photoIds), [secondPhoto])
+  page.visibilityDraft.value.visibility = 'private'
+  await page.saveVisibility()
+  assert.equal(page.record.value.visibility, 'private')
+  assert.equal(page.record.value.public_summary, null)
+  assert.equal(page.record.value.public_details, null)
+  assert.deepEqual(page.record.value.public_attachment_ids, [])
+  assert.equal(page.record.value.attachments.length, 2)
+})
+test('uncertain visibility update verifies the saved fields through owner detail', async () => {
+  let page
+  page = await owner({ updateComplaintVisibility: async () => {
+    page.setState({ ...awaiting(), version: 4, visibility: 'campus', public_summary: '照明需检修' })
+    throw { status: 503 }
+  } })
+  page.editVisibility()
+  page.visibilityDraft.value.visibility = 'campus'
+  page.visibilityDraft.value.summary = '照明需检修'
+  await page.saveVisibility()
+  await page.confirmVisibility()
+  assert.equal(page.visibilityDraft.value, null)
+  assert.equal(page.record.value.version, 4)
+  assert.match(page.writeNotice.value, /已保存/)
+})
 test('owner confirmation records explicit user closure only after a real receipt and authoritative detail refresh',async()=>{
-  const page=await owner();await page.act('confirm');assert.equal(page.calls.filter(call=>call[0]==='confirm').length,1);assert.equal(page.record.value.status,'closed');assert.equal(page.record.value.closure_type,'confirmed');assert.match(page.writeNotice.value,/确认本次反馈并结案已记录/);assert.equal(page.actions.value.length,0)
+  const page=await owner();await page.act('confirm');assert.equal(page.calls.filter(call=>call[0]==='confirm').length,1);assert.equal(page.record.value.status,'closed');assert.equal(page.record.value.closure_type,'confirmed');assert.match(page.writeNotice.value,/投诉已结案/);assert.equal(page.actions.value.length,0)
 })
 test('objection validates description, returns to processing and retains input on known conflict',async()=>{
   const page=await owner();await page.act('object');assert.match(page.actionError.value,/1至2000/);assert.equal(page.calls.filter(call=>call[0]==='object').length,0)
@@ -41,7 +133,7 @@ test('withdrawal is available for submitted only and uses the real owner endpoin
 test('expired action 409 shows actual system closure rather than user-confirmation success',async()=>{
   let page
   page=await owner({confirmComplaintFeedback:async()=>{page.setState({...awaiting(),status:'closed',version:4,closure_type:'auto_closed',closed_at:'2026-11-06T09:00:01+08:00',allowed_actions:[]});throw{status:409,message:'确认期限已届满',details:{complaint_id:88,status:'closed',closure_type:'auto_closed'}}}})
-  await page.act('confirm');assert.equal(page.record.value.status,'closed');assert.equal(page.record.value.closure_type,'auto_closed');assert.match(page.actionError.value,/确认本次反馈并结案未执行/);assert.equal(page.writeNotice.value,'');assert.equal(page.actions.value.length,0)
+  await page.act('confirm');assert.equal(page.record.value.status,'closed');assert.equal(page.record.value.closure_type,'auto_closed');assert.match(page.actionError.value,/投诉已自动结案/);assert.equal(page.writeNotice.value,'');assert.equal(page.actions.value.length,0)
 })
 test('unknown owner action keeps endpoint/id/version/body/key and only retries by explicit user action',async()=>{
   const bodies=[];let page
@@ -51,7 +143,7 @@ test('unknown owner action keeps endpoint/id/version/body/key and only retries b
 test('successful owner write with failed read freezes writes and only retries GET while preserving acknowledgement',async()=>{
   let failed=false,posts=0
   const page=await owner({getComplaint:async()=>{if(failed)throw new Error('重读失败');return{data:awaiting()}},confirmComplaintFeedback:async(id,body)=>{posts++;failed=true;return{data:{operation_id:body.operation_id,event_id:10,complaint:{...awaiting(),status:'closed',allowed_actions:[]}}}}})
-  await page.act('confirm');assert.equal(page.readPending.value,true);assert.match(page.error.value,/操作已记录/);assert.match(page.writeNotice.value,/已记录/);await page.act('confirm');await page.refresh();assert.equal(posts,1)
+  await page.act('confirm');assert.equal(page.readPending.value,true);assert.match(page.error.value,/暂时无法加载处理进度/);assert.match(page.writeNotice.value,/投诉已结案/);await page.act('confirm');await page.refresh();assert.equal(posts,1)
 })
 test('owner confirmation locks the exact complaint and body before dialog, and late response cannot contaminate a different route',async()=>{
   let release
@@ -66,11 +158,25 @@ test('actual record SSR keeps current feedback, historical feedback, objection a
   const app=createSSRApp({props:['record','targetProgress'],setup:()=>({complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses,formatCampusDateTime,eventLabel:event=>({submitted:'本人提交',accepted:'已受理并说明初步安排',verification:'核实',feedback:'正式反馈',auto_closed:'系统结案'}[event.type]||event.type)}),ssrRender:module.namespace.ssrRender},{record});app.component('ProtectedAttachment',{render:()=>null});app.component('ServiceTargetSummary',{render:()=>null});const html=await ssr.renderToString(app)
   assert.match(html,/工程模拟公开结果/);assert.match(html,/第一次反馈/);assert.match(html,/第一次异议/);assert.match(html,/确认期届满，系统自动结案/);assert.match(html,/系统自动结案|系统结案/);assert.doesNotMatch(html,/本人确认反馈并结案|记录人：null/)
 })
-test('feedback notification types use current category filtering and typed complaint links',async()=>{
- const page=await script('../src/views/NotificationsView.vue',{vue:{ref,computed,onMounted(){}},'../components/ui/feedback':{message:{success(){}}},'../api/notification':{listNotifications:async()=>({data:[]}),markRead:async()=>{},markAllRead:async()=>({data:{marked:0}})},'../stores/notification':{useNotificationStore:()=>({refresh(){},decrement(){},clear(){}})}},'list,category,visibleItems,typeMeta,complaintTarget')
- page.list.value=[{id:1,type:'complaint_feedback',complaint_id:88},{id:2,type:'complaint_auto_closed',complaint_id:88}]
+test('feedback notification types use server filters and typed complaint links',async()=>{
+ const notices=['complaint_feedback','complaint_auto_closed'].map((type,index)=>({
+  id:index+1,type,complaint_id:88,is_read:false,title:'工单消息',content:'工单状态已更新'
+ }))
+ const page=await script('../src/views/NotificationsView.vue',{
+  vue:{ref,computed,onMounted(){}},
+  '../api/notification':{
+   listNotifications:async query=>{
+    const types=query.types.split(',')
+    const matching=notices.filter(notice=>types.includes(notice.type))
+    return {data:{...pageFixture(matching,query),counts:{total:2,unread:2,by_type:{complaint_feedback:1,complaint_auto_closed:1}}}}
+   },
+   markRead:async()=>{},markAllRead:async()=>{}
+  },
+  '../stores/notification':{useNotificationStore:()=>({beginUpdate(){},acceptUnread(){}})}
+ },'list,selectCategory,visibleItems,typeMeta,complaintTarget')
  assert.equal(page.typeMeta.complaint_feedback.text,'投诉反馈');assert.equal(page.typeMeta.complaint_auto_closed.text,'投诉结案')
- page.category.value='feedback';assert.equal(page.visibleItems.value.length,2)
+ assert.equal(await page.selectCategory('feedback'),true)
+ assert.equal(page.visibleItems.value.length,2)
  assert.equal(page.complaintTarget(page.list.value[0]),'/complaints/88');assert.equal(page.complaintTarget({type:'complaint_feedback',content:'投诉#222'}),null);assert.equal(page.complaintTarget({type:'complaint_feedback',complaint_id:'222'}),null)
 })
 test('feedback and owner lifecycle adapters preserve version and UUID on exact authorized paths',async()=>{

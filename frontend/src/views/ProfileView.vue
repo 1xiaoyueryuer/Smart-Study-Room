@@ -1,7 +1,8 @@
 <script setup>
 import { usePagination } from '../composables/usePagination'
 import SPagination from '../components/ui/SPagination.vue'
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { fetchProfile, updateProfile, changePassword } from '../api/auth'
 import { contactPayload } from '../components/admin/userForm.js'
 import { message } from '../components/ui/feedback'
@@ -20,14 +21,74 @@ import SBanner from '../components/ui/SBanner.vue'
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
 
 const auth = useAuthStore()
+const campusNumberLabels = { student: '学号', staff: '工号', admin: '工号' }
+const campusNumberLabel = computed(() => campusNumberLabels[auth.user?.role] || '校园编号')
+const campusNumber = computed(() => auth.user?.campus_id || (auth.user?.role === 'student' ? auth.user.student_no : null) || '未登记')
+const route = useRoute()
 const overview = ref(null)
 const creditLoading = ref(false), creditError = ref('')
-async function loadCredit() {
+const creditHintOpen = ref(false)
+const creditChange = ref(0)
+const restrictionsPanel = ref(null)
+let creditRefreshTimer
+let creditChangeTimer
+let lastCredit
+let active = true
+
+function rememberCredit(userId, score) {
+  const key = `studyroom.profile-credit.${userId}`
+  let previous = lastCredit?.key === key ? lastCredit.score : null
+  try {
+    const stored = sessionStorage.getItem(key)
+    if (previous === null && stored !== null && Number.isFinite(Number(stored))) {
+      previous = Number(stored)
+    }
+    sessionStorage.setItem(key, String(score))
+  } catch {
+    // Continue comparing within this visit if browser storage is unavailable.
+  }
+  lastCredit = { key, score }
+  return previous === null ? 0 : score - previous
+}
+
+function scheduleCreditRefresh(snapshot) {
+  clearTimeout(creditRefreshTimer)
+  const delay = Date.parse(snapshot?.reset_at) - Date.parse(snapshot?.server_now)
+  if (delay > 0) {
+    creditRefreshTimer = setTimeout(() => {
+      void loadCredit(false)
+      void restrictionsPanel.value?.refresh()
+    }, delay)
+  }
+}
+
+async function loadCredit(announceChange = true) {
+  if (!active || creditLoading.value) return
+  const userId = auth.user?.id
   creditLoading.value = true
   creditError.value = ''
-  try { const response = await getCreditOverview(); overview.value = response.data }
-  catch (failure) { creditError.value = failure.message }
-  finally { creditLoading.value = false }
+  clearTimeout(creditChangeTimer)
+  creditChange.value = 0
+  try {
+    const { data } = await getCreditOverview()
+    if (!active || auth.user?.id !== userId) return
+    overview.value = data
+    if (userId != null && !data?.history_only && Number.isFinite(data?.score)) {
+      const change = rememberCredit(userId, data.score)
+      if (announceChange && change) {
+        creditChange.value = change
+        creditChangeTimer = setTimeout(() => { creditChange.value = 0 }, 3600)
+      }
+    }
+    scheduleCreditRefresh(data)
+  } catch (failure) {
+    if (!active || auth.user?.id !== userId) return
+    overview.value = null
+    creditHintOpen.value = false
+    creditError.value = failure.message
+  } finally {
+    if (active) creditLoading.value = false
+  }
 }
 const contacts = ref({ phone: '', email: '' })
 const profileLoading = ref(false)
@@ -105,7 +166,19 @@ onMounted(async () => {
   if (!auth.isOrdinary) return
   await loadCredit()
 })
-const creditLogs = computed(() => overview.value?.logs || [])
+onBeforeUnmount(() => {
+  active = false
+  clearTimeout(creditRefreshTimer)
+  clearTimeout(creditChangeTimer)
+})
+const creditLogs = computed(() => {
+  const current = overview.value?.history_only ? [] : overview.value?.logs ?? []
+  const historical = overview.value?.historical_logs ?? (overview.value?.history_only ? overview.value.logs ?? [] : [])
+  return [
+    ...current.map(row => ({ ...row, recordKey: `current:${row.id}`, historical: false })),
+    ...historical.map(row => ({ ...row, recordKey: `historical:${row.id}`, historical: true }))
+  ]
+})
 const { page, pages, pageItems } = usePagination(creditLogs, null)
 
 // 头像：后端暂无上传接口，先保存在本机浏览器；导航与正文共用同一 store。
@@ -139,11 +212,11 @@ function resetAvatar() {
 }
 
 const profileTabs = [
-  { key: 'restrictions', label: '资格与限制', title: '本人预约限制与当前资格' },
-  { key: 'violations', label: '违规记录', title: '本人独立违规记录' },
+  { key: 'restrictions', label: '预约状态', title: '预约状态与限制' },
+  { key: 'violations', label: '违规记录', title: '违规记录' },
   { key: 'appeals', label: '申诉进度', title: '本人申诉进度' },
   { key: 'reminders', label: '提醒', title: '本人提醒（不计违规）' },
-  { key: 'credit', label: '信用流水', title: '历史信用流水（只读）' }
+  { key: 'credit', label: '信誉流水', title: '本人信誉分变动记录' }
 ]
 const profileTab = ref('restrictions')
 const mountedProfileTabs = ref(new Set(['restrictions']))
@@ -153,13 +226,16 @@ function selectProfileTab(key) {
     mountedProfileTabs.value = new Set([...mountedProfileTabs.value, key])
   }
 }
+watch(() => route.fullPath, () => {
+  const key = route.hash.slice(1)
+  if (profileTabs.some(tab => tab.key === key)) selectProfileTab(key)
+}, { immediate: true })
 </script>
 
 <template>
   <div v-reveal class="page-view">
     <header class="view-heading" data-page-title>
       <h1>个人中心</h1>
-      <p class="heading-sub">账户联系方式、本人违规与历史信用资料</p>
     </header>
     <div class="split profile-split" :class="{ 'profile-admin': auth.isAdmin }">
     <div class="split-left">
@@ -189,23 +265,61 @@ function selectProfileTab(key) {
         <div class="profile-combined">
           <div class="profile-info">
             <div class="info-row"><span>姓名</span><span class="info-value">{{ auth.user?.real_name || '未登记' }}</span></div>
-            <div class="info-row"><span>学号</span><span class="info-value">{{ auth.user?.campus_id || auth.user?.student_no || '未登记' }}</span></div>
+            <div class="info-row"><span>{{ campusNumberLabel }}</span><span class="info-value">{{ campusNumber }}</span></div>
             <div class="info-row"><span>角色</span><span class="info-value">{{ auth.roleLabel }}</span></div>
             <div class="info-row"><span>账号状态</span><span class="info-value" :class="{ 'status-off': auth.user?.status !== 'active' }">{{ auth.user?.status === 'active' ? '正常' : '已禁用' }}</span></div>
             <div v-if="auth.isOrdinary" class="info-row credit-row">
-              <span>历史信用（只读）</span>
-              <span class="credit-inline">
-                <b>{{ overview?.score ?? '—' }}</b>
-                <SButton size="sm" variant="ghost" :loading="creditLoading" @click="loadCredit">刷新</SButton>
-              </span>
+              <div class="credit-label">
+                <span>{{ overview?.history_only ? '历史信誉分' : '当前信誉分' }}</span>
+                <div
+                  v-if="overview && !overview.history_only"
+                  class="credit-help"
+                  @pointerenter="$event.pointerType !== 'touch' && (creditHintOpen = true)"
+                  @pointerleave="$event.pointerType !== 'touch' && (creditHintOpen = false)"
+                >
+                  <button
+                    type="button"
+                    class="credit-help-button"
+                    aria-label="信誉分温馨提示"
+                    :aria-describedby="creditHintOpen ? 'profile-credit-help' : undefined"
+                    @focus="$event.target.matches(':focus-visible') && (creditHintOpen = true)"
+                    @blur="creditHintOpen = false"
+                    @click="creditHintOpen = $event.pointerType === 'touch' ? !creditHintOpen : true"
+                    @keydown.esc.stop="creditHintOpen = false"
+                  >!</button>
+                  <div v-show="creditHintOpen" id="profile-credit-help" class="credit-help-popup" role="tooltip">
+                    <p>本轮有效违规 {{ overview.violation_count }} 次，每次扣 {{ overview.deduction_per_violation }} 分。</p>
+                    <p v-if="overview.reset_at">
+                      当前预计恢复满分时间
+                      <time :datetime="overview.reset_at">{{ formatCampusDateTime(overview.reset_at) }}</time>
+                    </p>
+                    <p v-else>暂无待恢复的扣分。</p>
+                  </div>
+                </div>
+              </div>
+              <div class="credit-inline">
+                <div class="credit-score">
+                  <b class="credit-score-value">{{ overview?.score ?? '—' }}</b>
+                  <div class="credit-feedback-live" role="status">
+                    <Transition name="credit-reaction">
+                      <div v-if="creditChange" class="credit-feedback" :class="creditChange > 0 ? 'credit-feedback--up' : 'credit-feedback--down'">
+                        <span class="credit-emoji" aria-hidden="true">{{ creditChange > 0 ? '🎉' : '😢' }}</span>
+                        <strong>信誉分{{ creditChange > 0 ? '增加' : '减少' }} {{ Math.abs(creditChange) }} 分</strong>
+                      </div>
+                    </Transition>
+                  </div>
+                </div>
+                <SButton v-if="!creditError" size="sm" variant="ghost" :loading="creditLoading" @click="loadCredit()">刷新</SButton>
+              </div>
             </div>
-            <p v-if="auth.isOrdinary" class="credit-note">历史信用分和信用流水为只读数据，当前预约资格按有效预约限制核对。</p>
-            <p v-if="creditError" class="credit-error">历史信用读取失败；不影响当前预约资格。</p>
+            <SBanner v-if="creditError" type="error" role="alert" title="暂时无法显示信誉分">
+              <SButton size="sm" @click="loadCredit()">重新查询</SButton>
+            </SBanner>
           </div>
 
           <div class="profile-edit">
             <p v-if="profileLoading" class="muted" role="status">正在读取最新资料…</p>
-            <SBanner v-else-if="profileError" type="error" :title="profileError"><SButton size="sm" @click="loadProfile">重试读取</SButton></SBanner>
+            <SBanner v-else-if="profileError" type="error" title="暂时无法加载个人资料"><SButton size="sm" @click="loadProfile">重新加载</SButton></SBanner>
             <form id="profile-form" v-else class="contact-form" @submit.prevent="saveContacts">
               <div class="password-field">
                 <div class="password-row">
@@ -228,43 +342,48 @@ function selectProfileTab(key) {
       <nav class="profile-tabs" role="tablist" aria-label="本人记录">
         <button v-for="tab in profileTabs" :key="tab.key" type="button" role="tab" :aria-selected="profileTab===tab.key" :class="{active:profileTab===tab.key}" :title="tab.title" @click="selectProfileTab(tab.key)">{{tab.label}}</button>
       </nav>
-      <RestrictionsPanel v-if="mountedProfileTabs.has('restrictions')" v-show="profileTab==='restrictions'" />
+      <RestrictionsPanel v-if="mountedProfileTabs.has('restrictions')" v-show="profileTab==='restrictions'" ref="restrictionsPanel" />
       <ViolationsPanel v-if="mountedProfileTabs.has('violations')" v-show="profileTab==='violations'" />
       <AppealsPanel v-if="mountedProfileTabs.has('appeals')" v-show="profileTab==='appeals'" />
       <RemindersPanel v-if="mountedProfileTabs.has('reminders')" v-show="profileTab==='reminders'" />
       <section v-if="mountedProfileTabs.has('credit')" v-show="profileTab==='credit'" class="card">
         <div class="card-title-row">
-          <h3>历史信用流水（只读）</h3>
-          <SButton size="sm" :loading="creditLoading" @click="loadCredit">刷新</SButton>
+          <h3>信誉分变动记录</h3>
+          <SButton v-if="!creditError" size="sm" :loading="creditLoading" @click="loadCredit()">刷新</SButton>
         </div>
-        <p v-if="creditLoading" role="status">正在读取历史流水…</p><p v-else-if="creditError" class="muted">历史流水未读取成功，请点击右上角刷新重试。</p>
-        <div v-list-motion="pageItems.map(row => row.id + row.status).join()" class="table-wrap">
-          <div class="table-scroll" tabindex="0" aria-label="信用分流水表格，可左右滑动">
+        <p v-if="creditLoading" role="status">正在加载信誉分记录…</p>
+        <SBanner v-else-if="creditError" type="error" title="暂时无法加载信誉分记录">
+          <SButton size="sm" @click="loadCredit()">重新加载</SButton>
+        </SBanner>
+        <div v-if="creditLogs.length" v-list-motion="pageItems.map(row => row.recordKey).join()" class="table-wrap">
+          <div class="table-scroll" tabindex="0" aria-label="信誉分变动记录，可左右滑动">
             <table class="table credit-table">
               <thead>
                 <tr>
                   <th style="width:180px">时间</th>
                   <th style="width:100px">变动</th>
-                  <th style="min-width:240px">事由</th>
-                  <th style="width:110px">关联预约</th>
+                  <th style="width:110px">变动后分数</th>
+                  <th style="min-width:220px">事由</th>
+                  <th style="width:110px">关联记录</th>
                 </tr>
               </thead>
               <tbody>
-                <tr v-for="row in pageItems" :key="row.id">
+                <tr v-for="row in pageItems" :key="row.recordKey">
                   <td class="num">{{ formatCampusDateTime(row.created_at) }}</td>
                   <td>
-                    <span :class="row.delta > 0 ? 'up' : 'down'">
+                    <span :class="{ up: row.delta > 0, down: row.delta < 0 }">
                       {{ row.delta > 0 ? '+' + row.delta : row.delta }}
                     </span>
                   </td>
-                  <td>{{ row.reason }}</td>
-                  <td class="num">#{{ row.reservation_id ?? '—' }}</td>
+                  <td class="num">{{ row.score_after ?? '—' }}</td>
+                  <td><span v-if="row.historical" class="muted">历史 · </span>{{ row.reason }}</td>
+                  <td class="num">{{ row.violation_id ? '违规 #' + row.violation_id : row.reservation_id ? '预约 #' + row.reservation_id : '—' }}</td>
                 </tr>
               </tbody>
             </table>
-            <SEmpty v-if="!creditLoading && !creditError && overview && !overview.logs.length" description="尚无已保存的历史信用流水" />
           </div>
         </div>
+        <SEmpty v-else-if="!creditLoading && !creditError && overview" description="尚无信誉分变动记录" />
         <SPagination v-model="page" :pages="pages" :total="creditLogs.length" />
       </section>
     </div>
@@ -348,9 +467,85 @@ function selectProfileTab(key) {
 .avatar-lg img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .avatar-actions { display: flex; justify-content: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
 .avatar-error { color: var(--red-strong); font-size: var(--fs-caption); margin-top: 8px; }
-.credit-inline { display: inline-flex; align-items: center; gap: 8px; }
-.credit-error { color: var(--red-strong); font-size: var(--fs-caption); margin-top: 6px; }
-.credit-note { color: var(--text-3); font-size: var(--fs-caption); margin: 4px 0 0; }
+.credit-row { position: relative; gap: 8px; }
+.credit-label, .credit-inline { display: inline-flex; align-items: center; gap: 8px; }
+.credit-help-button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-full);
+  background: var(--surface-2);
+  color: var(--primary-active);
+  font: inherit;
+  font-weight: 700;
+  cursor: help;
+}
+.credit-help-button:hover, .credit-help-button:focus-visible {
+  background: var(--primary-weak);
+}
+.credit-help-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.credit-help-popup {
+  position: absolute;
+  z-index: var(--z-popover);
+  inset-block-start: calc(50% + 12px);
+  inset-inline-start: 0;
+  width: min(280px, 100%);
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
+}
+.credit-help-popup p { margin: 0; }
+.credit-help-popup p + p { margin-top: 6px; }
+.credit-help-popup time { display: block; color: var(--text-1); font-variant-numeric: tabular-nums; }
+.credit-score { position: relative; }
+.info-row .credit-score-value {
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  min-height: 36px;
+  padding-inline: 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
+  background: linear-gradient(155deg, var(--surface) 10%, var(--primary-weak));
+  box-shadow: inset 0 0 0 2px var(--surface);
+  color: var(--primary-active);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.credit-feedback {
+  position: absolute;
+  z-index: var(--z-popover);
+  inset-block-end: calc(100% + 8px);
+  inset-inline-end: -32px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: max-content;
+  padding: 7px 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-3);
+  font-size: var(--fs-caption);
+  pointer-events: none;
+}
+.credit-feedback--up { color: var(--green-strong); background: var(--green-faint); }
+.credit-feedback--down { color: var(--red-strong); background: var(--red-faint); }
+.credit-feedback .credit-emoji { font-size: 25px; line-height: 1.2; }
+.credit-reaction-enter-active, .credit-reaction-leave-active {
+  transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out);
+}
+.credit-reaction-enter-from, .credit-reaction-leave-to { opacity: 0; transform: translateY(6px) scale(.9); }
+@media (prefers-reduced-motion: reduce) {
+  .credit-reaction-enter-active, .credit-reaction-leave-active { transition: none; }
+}
 .profile-name {
   font-size: 20px;
   font-weight: 650;

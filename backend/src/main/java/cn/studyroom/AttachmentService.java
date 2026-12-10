@@ -1,6 +1,7 @@
 package cn.studyroom;
 
 import java.awt.image.BufferedImage;
+import java.awt.RenderingHints;
 import java.io.*;
 import java.security.MessageDigest;
 import java.time.*;
@@ -15,6 +16,8 @@ import org.springframework.web.multipart.MultipartFile;
 @Service
 public class AttachmentService {
     static final int MAX_BYTES=5*1024*1024;
+    private static final int CAMPUS_PREVIEW_EDGE = 1600;
+    private static final int CAMPUS_THUMBNAIL_EDGE = 320;
     private static final String METADATA="id,owner_id,purpose,complaint_id,appeal_id,position,display_name,content_type,size_bytes,width,height,sha256,created_at,expires_at";
     public enum Purpose {
         COMPLAINT("complaint","complaints","complaint_id","投诉"),APPEAL("appeal","appeals","appeal_id","申诉");
@@ -42,9 +45,51 @@ public class AttachmentService {
     @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
     public Content content(long actor,String rawId,Purpose purpose) {
         var user=requireActive(actor);String id=uuid(rawId,"材料编号");var row=db.one("SELECT "+METADATA+" FROM evidence_attachments WHERE id=CAST(? AS UUID) AND purpose=?",id,purpose.value);boolean owner=Store.id(row,"owner_id")==actor;
-        Api.require(owner||"admin".equals(user.get("role"))&&bound(row),403,"无权读取该材料");
+        boolean adminAccess = "admin".equals(user.get("role")) && bound(row)
+                && (purpose == Purpose.APPEAL || isComplaintHandler(actor, Store.id(row, "complaint_id")));
+        Api.require(owner || adminAccess,403,"无权读取该材料");
         if(!bound(row)) Api.require(now().isBefore(LocalDateTime.parse(row.get("expires_at").toString())),410,"临时材料已过期，请重新上传");
         byte[] bytes=(byte[])db.one("SELECT file_bytes FROM evidence_attachments WHERE id=CAST(? AS UUID)",id).get("file_bytes");return new Content(bytes,Store.text(row,"content_type"),Store.text(row,"display_name"));
+    }
+    @Transactional(readOnly=true,isolation=Isolation.REPEATABLE_READ)
+    public byte[] campusPhoto(long actor,String rawId,boolean thumbnail) {
+        requireActive(actor);
+        String id=uuid(rawId,"公开照片编号");
+        var photo=db.one("""
+            SELECT a.file_bytes FROM evidence_attachments a JOIN complaints c ON c.id=a.complaint_id
+            WHERE a.id=CAST(? AS UUID) AND a.purpose='complaint' AND a.campus_shared
+                AND c.visibility='campus' AND c.status<>'withdrawn'
+            """,id);
+
+        BufferedImage decoded=null;
+        BufferedImage clean=null;
+        try(var input=new ByteArrayInputStream((byte[])photo.get("file_bytes")); var output=new ByteArrayOutputStream()) {
+            decoded=ImageIO.read(input);
+            if(decoded==null) throw new IOException("Invalid stored complaint photo");
+            int maxDimension=Math.max(decoded.getWidth(),decoded.getHeight());
+            int edge=thumbnail ? CAMPUS_THUMBNAIL_EDGE : CAMPUS_PREVIEW_EDGE;
+            double scale=Math.min(1.0,(double)edge/maxDimension);
+            int width=Math.max(1,(int)Math.round(decoded.getWidth()*scale));
+            int height=Math.max(1,(int)Math.round(decoded.getHeight()*scale));
+            // Write only raster pixels from a fresh standard image, without carrying original metadata.
+            clean=new BufferedImage(width,height,thumbnail ? BufferedImage.TYPE_INT_RGB : BufferedImage.TYPE_INT_ARGB);
+            var graphics=clean.createGraphics();
+            try {
+                graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+                if(thumbnail) {
+                    graphics.setColor(java.awt.Color.WHITE);
+                    graphics.fillRect(0,0,width,height);
+                }
+                graphics.drawImage(decoded,0,0,width,height,null);
+            } finally { graphics.dispose(); }
+            if(!ImageIO.write(clean,thumbnail ? "jpeg" : "png",output)) throw new IOException("Image encoder unavailable");
+            return output.toByteArray();
+        } catch(IOException e) {
+            throw Api.fail(500,"这张公开照片暂时无法查看");
+        } finally {
+            if(decoded!=null) decoded.flush();
+            if(clean!=null) clean.flush();
+        }
     }
     @Transactional(propagation=Propagation.MANDATORY)
     public void bind(long actor,long complaint,List<String> ids,LocalDateTime snapshot) {bind(actor,Purpose.COMPLAINT,complaint,ids,snapshot);}
@@ -65,6 +110,9 @@ public class AttachmentService {
     }
     private Map<String,Object> metadata(Map<String,Object> row) {
         var result=new LinkedHashMap<String,Object>();for(String key:List.of("id","display_name","content_type","size_bytes","width","height","sha256")) result.put(key,row.get(key));result.put("id",row.get("id").toString());result.put("created_at",offset(row.get("created_at")));result.put("expires_at",!bound(row)?offset(row.get("expires_at")):null);return result;
+    }
+    boolean isComplaintHandler(long actor, long complaint) {
+        return db.count("SELECT count(*) FROM complaints WHERE id=? AND handler_id=?", complaint, actor) > 0;
     }
     private boolean bound(Map<String,Object> row){return row.get("complaint_id")!=null||row.get("appeal_id")!=null;}
     private Image inspect(byte[] bytes) {

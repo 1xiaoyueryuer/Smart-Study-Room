@@ -1,9 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
-import { minuteValue, minuteText, normalizeStartTime, serverStartMinute, validateSlot, validateOpeningWindow, validateAvailabilitySnapshot } from '../src/composables/bookingPolicy.js'
-import { activeBookingRestrictions, isBookingRestricted } from '../src/composables/restrictionForm.js'
-import { windowKey, validateWindowSlot, shortfallText } from '../src/composables/availabilitySelection.js'
+import { minuteValue, minuteText, normalizeStartTime, parseLearningDuration, serverStartMinute, validateSlot, validateOpeningWindow, validateAvailabilitySnapshot } from '../src/composables/bookingPolicy.js'
+import { activeBookingRestrictions, bookingRestrictionDetails, isBookingRestricted } from '../src/composables/restrictionForm.js'
+import { windowKey, validateWindowSlot, shortfallText, buildBrowseWindowRows } from '../src/composables/availabilitySelection.js'
 
 const policy = { campus_today: '2026-11-20', dates: ['2026-11-20', '2026-11-21', '2026-11-22'], campus_zone: 'Asia/Shanghai', server_now: '2026-11-20T19:00:00+08:00', min_duration_minutes: 30 }
 
@@ -24,6 +24,18 @@ test('booking start input accepts hour-only and single-digit hour forms', () => 
   assert.throws(() => normalizeStartTime('9:60'), /有效的24小时制/)
   assert.throws(() => normalizeStartTime('9:'), /有效的24小时制/)
   assert.throws(() => normalizeStartTime('24:00'), /有效的24小时制/)
+})
+
+test('typed learning duration respects the same limits as the picker', () => {
+  const parse = value => parseLearningDuration(value, 30, 840)
+  assert.equal(parse('0:30'), 30)
+  assert.equal(parse('1'), 60)
+  assert.equal(parse('1：30'), 90)
+  assert.equal(parse('14:00'), 840)
+  assert.throws(() => parse(''), /有效的学习时长/)
+  assert.throws(() => parse('1:60'), /有效的学习时长/)
+  assert.throws(() => parse('00:29'), /00:30–14:00/)
+  assert.throws(() => parse('14:01'), /00:30–14:00/)
 })
 
 test('date range is D, D+1 and D+2 only', () => {
@@ -72,6 +84,20 @@ test('window identity and actual selection stay inside the same continuous gap',
   assert.equal(shortfallText(120, '19:00', '19:30'), '本次30分钟，短于找座时输入的120分钟')
 })
 
+test('read-only availability browsing lists only open seats with windows', () => {
+  const seats = [
+    { id: 1, seat_no: '01-02', row_no: 1, col_no: 2, status: 'available', all_windows: [{ room_id: 8, seat_id: 1, available_start: '10:00', available_end: '12:00', duration_minutes: 120 }] },
+    { id: 2, seat_no: '01-01', row_no: 1, col_no: 1, status: 'available', all_windows: [{ room_id: 8, seat_id: 2, available_start: '09:00', available_end: '10:00', duration_minutes: 60 }] },
+    { id: 3, seat_no: '01-03', row_no: 1, col_no: 3, status: 'maintenance', all_windows: [{ room_id: 8, seat_id: 3, available_start: '08:00', available_end: '12:00', duration_minutes: 240 }] },
+  ]
+
+  assert.deepEqual(buildBrowseWindowRows(seats, true).map(window => [window.seat_no, window.available_start]), [
+    ['01-01', '09:00'],
+    ['01-02', '10:00'],
+  ])
+  assert.deepEqual(buildBrowseWindowRows(seats, false), [])
+})
+
 test('BookingView uses fixed start + duration + optional preference and no strategy selector', async () => {
   const source = await readFile(new URL('../src/views/BookingView.vue', import.meta.url), 'utf8')
   assert.match(source, /座位偏好（可选）/)
@@ -89,8 +115,13 @@ test('BookingView uses fixed start + duration + optional preference and no strat
   assert.doesNotMatch(source, /strategyOptions/)
   assert.match(source, /normalizeStartTime\(searchStart\.value\)/)
   assert.match(source, /inputmode="text" maxlength="5" placeholder="9、9:00 或 09:00"/)
-  assert.match(source, /startMinute < 8 \* 60 \|\| startMinute > 22 \* 60/)
+  assert.match(source, /openingHour = 8, lastStartHour = 22/)
+  assert.match(source, /startMinute < openingHour \* 60 \|\| startMinute > lastStartHour \* 60/)
   assert.doesNotMatch(source, /formatCampusDateTime\(window\.(?:available|suggested)_/)
+  assert.match(source, /buildBrowseWindowRows\(seats\.value, room\.value\?\.enabled\)/)
+  assert.match(source, /:browsing-only="readOnlyBrowse"/)
+  assert.match(source, /presentation === 'list' && !loading && !mapError && \(readOnlyBrowse \? browseWindows\.length : results\.length\)/)
+  assert.match(source, /:disabled="submitting \|\| !room \|\| loading \|\| mapError \|\| !seats\.length" aria-label="打开 3D 座位浏览"/)
 })
 
 test('availability snapshot supplies the current server time and room opening schedule', () => {
@@ -105,4 +136,13 @@ test('availability snapshot supplies the current server time and room opening sc
   assert.throws(() => validateAvailabilitySnapshot('2026-11-20', '21:30', 60, snapshot), /超出该空间开放时段/)
   assert.throws(() => validateAvailabilitySnapshot('2026-11-21', '19:00', 60, { ...snapshot, server_now: '2026-11-20T19:00:00' }), /时间格式无效/)
   assert.throws(() => validateAvailabilitySnapshot('2026-11-21', '19:00', 60, { ...snapshot, room: {} }), /缺少当前服务端时刻或空间开放信息/)
+})
+
+test('403 booking restriction details are only surfaced for the dedicated error code', () => {
+  const details = { code: 'booking_restricted', active_restrictions: [{ id: 1 }] }
+  assert.equal(bookingRestrictionDetails({ status: 403, details }), details)
+  assert.equal(bookingRestrictionDetails({ status: 403, details: { code: 'booking_restricted', active_restrictions: 'x' } }), null)
+  assert.equal(bookingRestrictionDetails({ status: 400, details }), null)
+  assert.equal(bookingRestrictionDetails({ status: 403, details: { code: 'other', active_restrictions: [] } }), null)
+  assert.equal(bookingRestrictionDetails(null), null)
 })

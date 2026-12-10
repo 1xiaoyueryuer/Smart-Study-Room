@@ -72,12 +72,23 @@ public class BookingService {
         Api.require(AuthService.isOrdinary(user.get("role")),403,"仅学生和教职工可以预约");
         Api.require("active".equals(user.get("status")),403,"账号已被禁用");
     }
-    public Map<String,Object> legacyCredit(long uid) {
-        var user=db.one("SELECT credit_score,credit_banned_until FROM users WHERE id=?",uid);var result=new LinkedHashMap<String,Object>();
-        Object until=user.get("credit_banned_until");result.put("score",user.get("credit_score"));result.put("banned_until",until);
-        result.put("legacy_banned_until",until==null?null:LocalDateTime.parse(until.toString()).atZone(BookingPolicy.CAMPUS_ZONE).toOffsetDateTime().toString());
-        result.put("legacy_ban_active",restrictions.legacyActive(uid,now()));result.put("history_only",true);result.put("read_only",true);result.put("server_now",clock.instant().atZone(BookingPolicy.CAMPUS_ZONE).toOffsetDateTime().toString());result.put("campus_zone",BookingPolicy.CAMPUS_ZONE.getId());
-        result.put("logs",db.list("SELECT * FROM credit_logs WHERE user_id=? ORDER BY id DESC LIMIT 50",uid));return result;
+    public Map<String,Object> creditOverview(long uid) {
+        db.lockBookings();
+        var snapshot = now();
+        var history = db.one("SELECT credit_score,credit_banned_until FROM users WHERE id=?", uid);
+        enforceRestrictions(uid, snapshot, null, null);
+        var result = restrictions.creditOverview(uid, snapshot);
+        var until = history.get("credit_banned_until");
+        result.put("banned_until", until);
+        result.put("legacy_banned_until", RestrictionPolicy.offset(until));
+        result.put("legacy_ban_active", restrictions.legacyActive(uid, snapshot));
+        result.put("historical_score", history.get("credit_score"));
+        result.put("historical_logs", db.list("SELECT * FROM credit_logs WHERE user_id=? ORDER BY id DESC LIMIT 50", uid));
+        result.put("history_only", false);
+        result.put("read_only", true);
+        result.put("server_now", RestrictionPolicy.offset(snapshot));
+        result.put("campus_zone", BookingPolicy.CAMPUS_ZONE.getId());
+        return result;
     }
     public record ActionResult(int status,String message,Map<String,Object> data,Object details) {}
     public ActionResult action(long uid,long resId,String action) {
@@ -182,7 +193,7 @@ public class BookingService {
     }
     @Transactional(propagation=org.springframework.transaction.annotation.Propagation.MANDATORY)
     public Map<String,Object> enforceRestrictions(long user,LocalDateTime snapshot,Long actor,Long preferred) {
-        var result=reconcileForRestriction(user,snapshot);restrictions.assess(user,snapshot);var active=new ArrayList<>(restrictions.activeRaw(user,snapshot));if(preferred!=null)active.sort(Comparator.comparingInt(row->id(row,"id")==preferred?0:1));@SuppressWarnings("unchecked") var cancelled=(List<Map<String,Object>>)result.get("cancelled_pending");
+        var result=reconcileForRestriction(user,snapshot);restrictions.settleCredit(user,snapshot);var active=new ArrayList<>(restrictions.activeRaw(user,snapshot));if(preferred!=null)active.sort(Comparator.comparingInt(row->id(row,"id")==preferred?0:1));@SuppressWarnings("unchecked") var cancelled=(List<Map<String,Object>>)result.get("cancelled_pending");
         for(var restriction:active){var own=new ArrayList<Map<String,Object>>();for(var booking:db.list("SELECT * FROM reservations WHERE user_id=? AND status='pending' ORDER BY id",user)){if(OpeningScheduleService.remaining(booking,snapshot)==null)continue;var change=cancelManaged(actor,booking,text(restriction,"reason"),"admin_restriction",snapshot,id(restriction,"id"));change.remove("usage_record");change.put("ended_at",RestrictionPolicy.offset(change.get("ended_at")));own.add(change);cancelled.add(change);}var effects=new LinkedHashMap<String,Object>(result);effects.put("cancelled_pending",own);restrictions.applied(restriction,effects,actor,snapshot);}
         return result;
     }
@@ -191,7 +202,6 @@ public class BookingService {
         String reason=type.equals("no_show")?"签到期限到达仍未签到":"预约开始后主动放弃且未签到";
         db.update("UPDATE reservations SET status='unused_ended',ended_at=?,termination_reason=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",Timestamp.valueOf(occurred),type,reservation);
         long violation=violations.recordUnused(uid,reservation,type,occurred,now,reason);
-        violations.notifyUnused(uid,violation,reason,now);
         auditReservation(type.equals("abandon")?uid:null,"reservation.unused_end",res,reason);
         audit.record(type.equals("abandon")?uid:null,"violation.register","violation",Long.toString(violation),reason,Map.of(),Map.of("reservation_id",reservation,"user_id",uid,"type",type,"occurred_at",occurred.toString(),"registered_at",now.toString(),"source","automatic","status","active"));
     }
@@ -266,7 +276,9 @@ public class BookingService {
         enforceRestrictions(id(before,"user_id"),snapshot,actor,null);var current=db.one("SELECT * FROM reservations WHERE id=?",reservation);String blocked=correctionBlocked(current,snapshot);
         if(blocked!=null)return new ActionResult(409,blocked,Map.of(),correctionView(reservation,snapshot));
         usage.startCorrection(reservation,business,snapshot,actor,operation,reason,note,request);db.update("UPDATE reservations SET status='checked_in',updated_at=CURRENT_TIMESTAMP WHERE id=?",reservation);
-        messages.reservation(id(before,"user_id"),reservation,null,"reservation_corrected_checkin","管理员已核实补签","预约#"+reservation+"已补签。公开依据："+reason+"。业务签到："+AttachmentService.offset(business)+"；实际操作："+AttachmentService.offset(snapshot)+"。这是管理员核实自报记录。",snapshot);audit.record(actor,"reservation.correct_checkin","reservation",Long.toString(reservation),reason,Map.of("status",before.get("status")),Map.of("status","checked_in","operation_id",operation,"business_checkin_at",AttachmentService.offset(business),"operated_at",AttachmentService.offset(snapshot),"verification_source","admin_self_report"));
+        messages.reservation(id(before,"user_id"),reservation,null,"reservation_corrected_checkin","管理员已核实补签",
+            "你的预约已补签。\n签到时间："+NotificationService.displayTime(business)+"\n补签说明："+reason,snapshot);
+        audit.record(actor,"reservation.correct_checkin","reservation",Long.toString(reservation),reason,Map.of("status",before.get("status")),Map.of("status","checked_in","operation_id",operation,"business_checkin_at",AttachmentService.offset(business),"operated_at",AttachmentService.offset(snapshot),"verification_source","admin_self_report"));
         var result=correctionView(reservation,snapshot);result.put("operation_id",operation);result.put("replayed",false);return new ActionResult(200,"ok",result,null);
     }
     private String correctionText(String raw,int limit){String value=raw==null?"":raw.trim();Api.require(!value.isEmpty()&&value.length()<=limit,400,"公开理由及私有核实依据必填且须在长度限制内");return value;}

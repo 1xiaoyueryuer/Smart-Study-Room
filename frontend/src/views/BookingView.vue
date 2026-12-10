@@ -1,34 +1,40 @@
 <script setup>
 import SAnimatedNumber from '../components/ui/SAnimatedNumber.vue'
-import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
+import { h, ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { onBeforeRouteUpdate, useRoute } from 'vue-router'
 import SeatExplorer from '../components/seat3d/SeatExplorer.vue'
 import SeatPlanDesk from '../components/SeatPlanDesk.vue'
+import BookingConfirmationSummary from '../components/BookingConfirmationSummary.vue'
 import { seatType, zoneName, getWindowSides, seatPreferenceCount, matchesSeatPreferences } from '../components/seat3d/seatPresentation'
 import { message, confirmDialog } from '../components/ui/feedback'
 import { getRooms } from '../api/room'
 import { createReservation, getBookingPolicy } from '../api/reservation'
 import { getAvailability } from '../api/availability'
 import { getBookingEligibility } from '../api/restriction'
-import { windowKey, validateWindowSlot, shortfallText } from '../composables/availabilitySelection.js'
-import { MISSING_LOCATION, locationValue, locationOptions } from '../composables/bookingLocation.js'
-import { bookingRestrictionDetails, activeBookingRestrictions, isBookingRestricted } from '../composables/restrictionForm.js'
-import RestrictionRecord from '../components/RestrictionRecord.vue'
+import { windowKey, validateWindowSlot, shortfallText, buildBrowseWindowRows } from '../composables/availabilitySelection.js'
+import { MISSING_LOCATION, locationValue, locationOptions, bookingZone, findRoomInZone } from '../composables/bookingLocation.js'
+import { bookingRestrictionDetails, activeBookingRestrictions, isBookingRestricted, validEligibility } from '../composables/restrictionForm.js'
+import BookingRestrictionNotice from '../components/BookingRestrictionNotice.vue'
 import SButton from '../components/ui/SButton.vue'
+import SDialog from '../components/ui/SDialog.vue'
+import RoomReviewsView from './RoomReviewsView.vue'
 import SSelect from '../components/ui/SSelect.vue'
 import STag from '../components/ui/STag.vue'
 import SInput from '../components/ui/SInput.vue'
 import SBanner from '../components/ui/SBanner.vue'
-import { minuteValue, minuteText, normalizeStartTime, serverStartMinute, validateAvailabilitySnapshot } from '../composables/bookingPolicy.js'
+import { minuteValue, minuteText, normalizeStartTime, parseLearningDuration, serverStartMinute, validateAvailabilitySnapshot } from '../composables/bookingPolicy.js'
 
 // ---- 条件区状态 ----
+const route = useRoute()
 const rooms = ref([])
 const roomsLoading = ref(false)
 const roomsError = ref('')
-const filteredRooms = computed(() => rooms.value)
+const zoneNotice = ref('')
+let roomsLoaded = false
 function floorLabel(value) { if (!value) return ''; return /^[0-9]+$/.test(String(value)) ? `${value}层` : String(value) }
 function zoneLabel(room) {
-  const match = String(room?.name || '').match(/([A-Da-d])区\s*$/)
-  return match ? `${match[1].toUpperCase()}区` : (room?.name || '区域')
+  const zone = bookingZone(room)
+  return zone ? `${zone}区` : (room?.name || '区域')
 }
 const selectedBuilding = ref('')
 const selectedFloor = ref('')
@@ -44,29 +50,44 @@ const zoneRooms = computed(() => rooms.value.filter(room =>
   locationValue(room.building) === selectedBuilding.value && locationValue(room.floor) === selectedFloor.value
 ))
 const zoneOptions = computed(() => zoneRooms.value.map(room => ({ value: room.id, label: locationValue(room.floor) === MISSING_LOCATION ? room.name : zoneLabel(room) })))
-function ensureSelection() {
+function selectLocation(zone) {
+  zoneNotice.value = ''
+  const target = findRoomInZone(rooms.value, zone)
+  if (target) {
+    selectedBuilding.value = locationValue(target.building)
+    selectedFloor.value = locationValue(target.floor)
+    setRoom(target.id)
+    return
+  }
+
   if (!buildingOptions.value.some(option => option.value === selectedBuilding.value)) selectedBuilding.value = buildingOptions.value[0]?.value ?? ''
   if (!floorOptions.value.some(option => option.value === selectedFloor.value)) selectedFloor.value = floorOptions.value[0]?.value ?? ''
-  if (!zoneRooms.value.some(room => room.id === roomId.value)) roomId.value = zoneRooms.value[0]?.id ?? null
+  if (zone !== undefined) {
+    const label = typeof zone === 'string' && /^[A-D]$/i.test(zone) ? `${zone.toUpperCase()}区` : '链接中的区域'
+    zoneNotice.value = `未找到${label}，请选择其他区域。`
+    setRoom(null)
+  } else if (!zoneRooms.value.some(room => room.id === roomId.value)) {
+    setRoom(zoneRooms.value[0]?.id ?? null)
+  }
 }
 function pickBuilding(value) {
   if (submitting.value || selectedBuilding.value === value) return
   selectedBuilding.value = value
   selectedFloor.value = floorOptions.value[0]?.value ?? ''
   const first = zoneRooms.value[0]
-  if (!first) { roomId.value = null; invalidateQuery(); return }
-  return pickRoom(first.id)
+  return pickRoom(first?.id ?? null)
 }
 function pickFloor(value) {
   if (submitting.value || selectedFloor.value === value) return
   selectedFloor.value = value
   const first = zoneRooms.value[0]
-  if (!first) { roomId.value = null; invalidateQuery(); return }
-  return pickRoom(first.id)
+  return pickRoom(first?.id ?? null)
 }
 const roomId = ref(null)
-const strategy = ref('duration'), requiredDraft = ref('120'), searchStart = ref(''), queryDirty = ref(true)
-const strategyLabel = '满足学习时长'
+const selectedRoom = computed(() => zoneRooms.value.find(item => item.id === roomId.value))
+const showRoomReviews = ref(false)
+const strategy = ref('duration'), durationInput = ref(''), searchStart = ref(''), queryDirty = ref(true)
+const hasSearchInputs = computed(() => Boolean(searchStart.value.trim() && durationInput.value.trim()))
 // 座位偏好是时间与时长满足后的次级排序条件，不隐藏任何可约座位。
 const preferences = ref([])
 const preferenceOptions = [{value:'window',label:'靠窗'},{value:'power',label:'插座'}]
@@ -76,48 +97,101 @@ function togglePreference(value) {
 }
 function isPreferredSeat(seat) { return matchesSeatPreferences(seat, preferences.value) }
 const seatById = computed(() => new Map(seats.value.map(seat => [seat.id, seat])))
+const browseWindows = computed(() => buildBrowseWindowRows(seats.value, room.value?.enabled))
+const readOnlyBrowse = computed(() => restricted.value || queryDirty.value || !filterApplied.value)
 const rankedResults = computed(() => {
   if (!preferences.value.length) return results.value
   return [...results.value].sort((left, right) => seatPreferenceCount(seatById.value.get(right.seat_id), preferences.value) - seatPreferenceCount(seatById.value.get(left.seat_id), preferences.value))
 })
 const shortfall = computed(() => shortfallText(availability.value?.learning_minutes, start.value, end.value))
 const date = ref(''), start = ref(''), end = ref('')
-const timeOptions = Array.from({ length: 29 }, (_, index) => {
-  const minute = 8 * 60 + index * 30
-  return `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`
+const timePart = value => String(value).padStart(2, '0')
+const openingHour = 8, lastStartHour = 22
+const hourOptions = Array.from({ length: lastStartHour - openingHour + 1 }, (_, index) => timePart(index + openingHour))
+const minuteOptions = Array.from({ length: 60 }, (_, index) => timePart(index))
+const minLearningDuration = 30
+const maxDurationHours = lastStartHour - openingHour
+const maxLearningDuration = maxDurationHours * 60
+const durationHourOptions = Array.from({ length: maxDurationHours + 1 }, (_, index) => timePart(index))
+const durationHour = ref(''), durationMinute = ref('')
+const lastDurationHour = timePart(maxDurationHours)
+const durationMinuteOptions = computed(() => {
+  if (durationHour.value === '00') return minuteOptions.slice(minLearningDuration)
+  if (durationHour.value === lastDurationHour) return minuteOptions.slice(0, 1)
+  return minuteOptions
 })
-const timePicker = ref(null), timeMenuOpen = ref(false)
+const timePicker = ref(null), timeToggle = ref(null)
+const durationPicker = ref(null), durationToggle = ref(null)
+const openTimeMenu = ref('')
+const pickerHour = ref(''), pickerMinute = ref('')
+const pickerMinutes = computed(() => pickerHour.value === '22' ? ['00'] : minuteOptions)
 const selectedWindow = ref(null), results = ref([]), availability = ref(null), presentation = ref('map')
 const filterApplied = ref(false)
 let alive = true, policyRequest = 0, roomsRequest = 0
+let seatSearchTimer
 const policy = ref(null), policyLoading = ref(false), policyError = ref(''), inputError = ref(''), bookingError = ref(''), restrictionFailure = ref(null)
+const checkBookingResult = ref(false)
 const eligibility = ref(null), eligibilityLoading = ref(false), eligibilityError = ref('')
 const activeRestrictions = computed(() => activeBookingRestrictions(eligibility.value, restrictionFailure.value))
 const restricted = computed(() => isBookingRestricted(eligibility.value, restrictionFailure.value))
-async function loadEligibility() {
-  eligibilityLoading.value = true; eligibilityError.value = ''
+const eligibilityCheckedAt = computed(() => restrictionFailure.value?.server_now || eligibility.value?.server_now)
+let eligibilityTimer, checkingEligibility = false
+async function loadEligibility({ background = false } = {}) {
+  if (!alive || checkingEligibility) return
+  checkingEligibility = true
+  if (!background) {
+    eligibilityLoading.value = true
+    eligibilityError.value = ''
+  }
   try {
     const { data } = await getBookingEligibility()
-    if (alive) { eligibility.value = data; restrictionFailure.value = null }
+    if (!validEligibility(data)) throw new Error('预约状态返回不完整')
+    if (alive) { eligibility.value = data; restrictionFailure.value = null; eligibilityError.value = '' }
   }
-  catch (failure) { if (alive) eligibilityError.value = failure.message }
-  finally { if (alive) eligibilityLoading.value = false }
+  catch { if (alive && !background) eligibilityError.value = '暂时查不到你的预约资格。' }
+  finally {
+    checkingEligibility = false
+    if (alive) {
+      eligibilityLoading.value = false
+      if (queryDirty.value && hasSearchInputs.value && roomId.value && !restricted.value) queueSeatSearch()
+    }
+  }
 }
+function recheckRestriction() {
+  if (restricted.value && !submitting.value && !document.hidden) void loadEligibility({ background: true })
+}
+watch(restricted, blocked => {
+  clearInterval(eligibilityTimer)
+  if (blocked) {
+    clearSelection()
+    queryDirty.value = true
+    eligibilityTimer = setInterval(recheckRestriction, 9000)
+  }
+})
 const dateSelectOptions = computed(() => (policy.value?.dates || []).map(value => {
   const label = dateLabel(value)
   return { value, label: [label.top, label.sub].filter(Boolean).join(' ') }
 }))
+function setRoom(id) {
+  if (roomId.value === id) return
+  roomId.value = id
+  show3D.value = false
+  showRoomReviews.value = false
+  room.value = null
+  seats.value = []
+  invalidateQuery()
+}
 function pickRoom(id) {
   if (submitting.value || roomId.value === id) return
-  roomId.value = id
-  invalidateQuery()
-  return searchStart.value ? loadAvailability() : loadInitialLayout()
+  zoneNotice.value = ''
+  setRoom(id)
+  return refreshSeatMap()
 }
 function pickDate(value) {
   if (submitting.value || date.value === value) return
   date.value = value
   invalidateQuery()
-  return searchStart.value ? loadAvailability() : loadInitialLayout()
+  return refreshSeatMap()
 }
 function dateLabel(value) {
   const today = policy.value?.campus_today
@@ -139,17 +213,17 @@ async function loadPolicy(initialize = false) {
     const response = await getBookingPolicy()
     if (!alive || ticket !== policyRequest) return false
     const value = response.data
-    if (!value || !Array.isArray(value.dates) || !value.dates.includes(value.campus_today) || value.min_duration_minutes !== 30) throw new Error('预约政策返回不完整，请重试')
+    if (!value || !Array.isArray(value.dates) || !value.dates.includes(value.campus_today) || value.min_duration_minutes !== 30) throw new Error('预约政策返回不完整')
     serverStartMinute(value)
     policy.value = value
     if (initialize) {
       date.value = value.campus_today; clearSelection()
     }
     return true
-  } catch (failure) {
+  } catch {
     if (!alive || ticket !== policyRequest) return false
     policy.value = null
-    policyError.value = failure.message
+    policyError.value = '暂时无法加载可约日期。'
     return false
   } finally { if (alive && ticket === policyRequest) policyLoading.value = false }
 }
@@ -157,8 +231,13 @@ async function loadPolicy(initialize = false) {
 async function refreshPolicy() {
   if (submitting.value || policyLoading.value) return
   if (!await loadPolicy(!date.value)) return
+  if (!policy.value.dates.includes(date.value)) {
+    date.value = policy.value.campus_today
+    invalidateQuery()
+    message.info('原日期已不能预约，已切换到今天。')
+  }
   if (!rooms.value.length) await loadRooms()
-  else if (searchStart.value) await loadAvailability(true)
+  else await refreshSeatMap(true)
 }
 
 // ---- 平面图 ----
@@ -167,40 +246,116 @@ const seats = ref([])
 const loading = ref(false)
 const selected = ref(null)
 function invalidateQuery() {
+  clearTimeout(seatSearchTimer)
   mapRequest++; queryDirty.value = true; loading.value = false
   clearSelection(); results.value = []; availability.value = null; hoverTip.value = null
+  inputError.value = ''; mapError.value = false; mapErrorText.value = ''
 }
-function changeRequired(value) {
-  if (submitting.value) return
-  requiredDraft.value = value
-  if (!searchStart.value) filterApplied.value = false
-  invalidateQuery(); inputError.value = ''; mapError.value = false; mapErrorText.value = ''
+
+function refreshSeatMap(preserveSelection = false) {
+  clearTimeout(seatSearchTimer)
+  if (!roomId.value || !date.value || !policy.value) return
+  if (!hasSearchInputs.value || eligibilityLoading.value || restricted.value) return loadInitialLayout()
+  return loadAvailability(preserveSelection)
 }
-function changeSearchStart(value) {
-  if (submitting.value) return
-  searchStart.value = value
-  if (!value) filterApplied.value = false
-  invalidateQuery(); inputError.value = ''; mapError.value = false; mapErrorText.value = ''
+
+function queueSeatSearch() {
+  clearTimeout(seatSearchTimer)
+  seatSearchTimer = setTimeout(() => {
+    if (!submitting.value && !eligibilityLoading.value && !restricted.value) void refreshSeatMap()
+  }, 350)
+}
+
+function changeSearchInput(field, value) {
+  if (submitting.value || field.value === value) return
+  const hadSearchInputs = hasSearchInputs.value
+  field.value = value
+  if (!hadSearchInputs && !hasSearchInputs.value) return
+  invalidateQuery()
+  if (hasSearchInputs.value) queueSeatSearch()
+  else void refreshSeatMap()
+}
+function changeDuration(value) { changeSearchInput(durationInput, value) }
+function changeSearchStart(value) { changeSearchInput(searchStart, value) }
+function applyPickedDuration() {
+  if (durationHour.value === lastDurationHour) durationMinute.value = '00'
+  else if (durationMinute.value && !durationMinuteOptions.value.includes(durationMinute.value)) {
+    durationMinute.value = durationMinuteOptions.value[0]
+  }
+  if (durationHour.value && durationMinute.value) changeDuration(`${durationHour.value}:${durationMinute.value}`)
+}
+function normalizeDurationInput() {
+  if (!durationInput.value.trim()) return
+  try { durationInput.value = minuteText(parseLearningDuration(durationInput.value, minLearningDuration, maxLearningDuration)) }
+  catch { /* 保留原输入，供用户按提示修改。 */ }
+}
+function normalizeSearchStart() {
+  if (!searchStart.value.trim()) return
+  try { searchStart.value = normalizeStartTime(searchStart.value) }
+  catch { /* 保留原输入，供用户按提示修改。 */ }
 }
 function toggleTimeMenu() {
-  if (!submitting.value && policy.value) timeMenuOpen.value = !timeMenuOpen.value
+  if (submitting.value || !policy.value) return
+  if (openTimeMenu.value === 'start') {
+    openTimeMenu.value = ''
+    return
+  }
+  pickerHour.value = ''
+  pickerMinute.value = ''
+  try {
+    const [hour, minute] = normalizeStartTime(searchStart.value).split(':')
+    if (hourOptions.includes(hour) && (hour !== '22' || minute === '00')) {
+      pickerHour.value = hour
+      pickerMinute.value = minute
+    }
+  } catch { /* 未填完整时由用户选择小时和分钟。 */ }
+  openTimeMenu.value = 'start'
 }
-function chooseSearchTime(value) {
-  changeSearchStart(value)
-  timeMenuOpen.value = false
+function toggleDurationMenu() {
+  if (submitting.value || !policy.value) return
+  if (openTimeMenu.value === 'duration') {
+    openTimeMenu.value = ''
+    return
+  }
+  durationHour.value = ''
+  durationMinute.value = ''
+  try {
+    const minutes = parseLearningDuration(durationInput.value, minLearningDuration, maxLearningDuration)
+    const [hour, minute] = minuteText(minutes).split(':')
+    durationHour.value = hour
+    durationMinute.value = minute
+  } catch { /* 未填完整时由用户选择小时和分钟。 */ }
+  openTimeMenu.value = 'duration'
+}
+function applyPickedTime() {
+  if (pickerHour.value === '22') pickerMinute.value = '00'
+  if (pickerHour.value && pickerMinute.value) changeSearchStart(`${pickerHour.value}:${pickerMinute.value}`)
 }
 function closeTimeMenuOnOutside(event) {
-  if (!timePicker.value?.contains(event.target)) timeMenuOpen.value = false
+  if (!openTimeMenu.value) return
+  const picker = openTimeMenu.value === 'start' ? timePicker : durationPicker
+  if (!picker.value?.contains(event.target)) openTimeMenu.value = ''
 }
 function closeTimeMenuOnKey(event) {
-  if (event.key === 'Escape') timeMenuOpen.value = false
+  if (event.key !== 'Escape' || !openTimeMenu.value) return
+  const isStart = openTimeMenu.value === 'start'
+  const picker = isStart ? timePicker : durationPicker
+  const toggle = isStart ? timeToggle : durationToggle
+  openTimeMenu.value = ''
+  if (picker.value?.contains(event.target)) toggle.value?.focus()
 }
 function currentQueryMatches(query) {
-  return roomId.value === query.room_id && date.value === query.date && strategy.value === query.strategy && searchStart.value === query.filter_start_time && Number(requiredDraft.value) === query.learning_minutes
+  if (roomId.value !== query.room_id || date.value !== query.date || strategy.value !== query.strategy) return false
+  try {
+    const { startTime, learningMinutes } = validateSearchCriteria()
+    return startTime === query.filter_start_time && learningMinutes === query.learning_minutes
+  } catch {
+    return false
+  }
 }
 function clearSelection() { selected.value = null; selectedWindow.value = null; start.value = ''; end.value = '' }
 function hasWindows(seat) {
-  const windows = filterApplied.value ? seat?.matching_windows : seat?.all_windows
+  const windows = filterApplied.value && !queryDirty.value ? seat?.matching_windows : seat?.all_windows
   return Array.isArray(windows) && windows.length > 0
 }
 function chooseWindow(window) {
@@ -214,11 +369,9 @@ function chooseWindow(window) {
 function showWindows(windows) { return windows?.length ? windows.map(window => `${window.start}–${window.end}`).join('、') : '无开放时段' }
 function validateSearchCriteria() {
   const startTime = normalizeStartTime(searchStart.value)
-  searchStart.value = startTime
   const startMinute = minuteValue(startTime)
-  if (startMinute < 8 * 60 || startMinute > 22 * 60) throw new Error('开始时间须在08:00—22:00之间')
-  if (!/^[0-9]+$/.test(String(requiredDraft.value)) || !Number.isSafeInteger(Number(requiredDraft.value)) || Number(requiredDraft.value) < 30) throw new Error('学习时长须为至少30分钟的整数')
-  const learningMinutes = Number(requiredDraft.value)
+  if (startMinute < openingHour * 60 || startMinute > lastStartHour * 60) throw new Error('开始时间须在08:00—22:00之间')
+  const learningMinutes = parseLearningDuration(durationInput.value, minLearningDuration, maxLearningDuration)
   return { startTime, learningMinutes }
 }
 
@@ -230,7 +383,7 @@ const mapError = ref(false)
 const mapErrorText = ref('')
 let mapRequest = 0
 function open3D() {
-  if (submitting.value || queryDirty.value || !room.value || loading.value || mapError.value || !seats.value.length) return
+  if (submitting.value || !room.value || loading.value || mapError.value || !seats.value.length) return
   hoverTip.value = null
   show3D.value = true
 }
@@ -243,41 +396,25 @@ async function loadRooms() {
     const response = await getRooms()
     if (!alive || ticket !== roomsRequest) return
     rooms.value = response.data
-    if (rooms.value.length) {
-      ensureSelection()
-      if (roomId.value) {
-        if (searchStart.value) await loadAvailability()
-        else await loadInitialLayout()
-      }
-    }
-  } catch (failure) { if (alive && ticket === roomsRequest) roomsError.value = failure.message }
+    selectLocation(!roomsLoaded || zoneNotice.value ? route.query.zone : undefined)
+    roomsLoaded = true
+    await refreshSeatMap()
+  } catch { if (alive && ticket === roomsRequest) roomsError.value = '暂时无法加载自习室。' }
   finally { if (alive && ticket === roomsRequest) roomsLoading.value = false }
 }
-watch(filteredRooms, () => {
-  const previous = roomId.value
-  ensureSelection()
-  if (roomId.value !== previous) {
-    ++mapRequest
-    loading.value = false
-    clearSelection(); results.value = []; availability.value = null
-    if (roomId.value && searchStart.value) void loadAvailability()
-    else if (roomId.value) void loadInitialLayout()
-  }
-})
-
 async function loadInitialLayout() {
   const requestId = ++mapRequest
   if (!roomId.value || !date.value) return
   loading.value = true; queryDirty.value = true; mapError.value = false; mapErrorText.value = ''
   try {
-    if (!policy.value?.dates.includes(date.value)) throw new Error('所选日期已无效，请刷新后重试')
+    if (!policy.value?.dates.includes(date.value)) throw new Error('这一天已不能预约。')
     const response = await getAvailability(roomId.value, date.value, 'earliest')
-    if (!alive || requestId !== mapRequest || roomId.value !== response.data?.room?.id || date.value !== response.data?.date) return
+    if (!alive || requestId !== mapRequest) return
     const value = response.data
-    if (!value || !Array.isArray(value.seats) || value.seats.some(seat => !Array.isArray(seat.all_windows))) throw new Error('座位布局读取不完整，请重试')
-    room.value = value.room; seats.value = value.seats; results.value = []; availability.value = value
-  } catch (failure) {
-    if (alive && requestId === mapRequest) { mapError.value = true; mapErrorText.value = failure.message }
+    if (roomId.value !== value?.room?.id || date.value !== value?.date || !Array.isArray(value?.seats) || value.seats.some(seat => !Array.isArray(seat.all_windows))) throw new Error('暂时无法显示座位图。')
+    filterApplied.value = false; room.value = value.room; seats.value = value.seats; results.value = []; availability.value = value
+  } catch {
+    if (alive && requestId === mapRequest) { mapError.value = true; mapErrorText.value = '暂时无法显示座位图。' }
   } finally { if (alive && requestId === mapRequest) loading.value = false }
 }
 
@@ -287,13 +424,19 @@ async function loadAvailability(preserveSelection = false) {
   const query = { roomId: roomId.value, date: date.value, strategy: strategy.value, requiredMinutes: null }
   let criteria
   try { criteria = validateSearchCriteria(); inputError.value = '' }
-  catch (failure) { inputError.value = failure.message; queryDirty.value = true; clearSelection(); return }
+  catch (failure) {
+    inputError.value = failure.message
+    loading.value = false
+    queryDirty.value = true
+    clearSelection()
+    return
+  }
   const previous = preserveSelection === true && selectedWindow.value ? { key: windowKey(selectedWindow.value), start: start.value, end: end.value } : null
   clearSelection(); results.value = []; hoverTip.value = null
   if (!query.roomId || !query.date) { loading.value = false; return }
   loading.value = true; queryDirty.value = true; mapError.value = false; mapErrorText.value = ''; inputError.value = ''
   try {
-    if (!policy.value?.dates.includes(query.date)) throw new Error('所选预约日期已无效，请刷新政策并选择服务端日期')
+    if (!policy.value?.dates.includes(query.date)) throw new Error('这一天已不能预约。')
     query.requiredMinutes = query.strategy === 'duration' ? criteria.learningMinutes : null
     query.learningMinutes = criteria.learningMinutes; query.startTime = criteria.startTime
     const response = await getAvailability(query.roomId, query.date, query.strategy, query.requiredMinutes, query.startTime, query.learningMinutes)
@@ -303,7 +446,8 @@ async function loadAvailability(preserveSelection = false) {
     try { validateAvailabilitySnapshot(query.date, criteria.startTime, criteria.learningMinutes, value) }
     catch (failure) {
       room.value = value.room; seats.value = value.seats; results.value = []; availability.value = value
-      filterApplied.value = false; clearSelection(); inputError.value = failure.message
+      filterApplied.value = false; clearSelection()
+      inputError.value = failure.message.replace('当前服务端时刻', '当前时间').replace('请调整后重新查询', '请选择更晚的开始时间')
       queryDirty.value = true; mapError.value = false; mapErrorText.value = ''
       return
     }
@@ -322,10 +466,10 @@ async function loadAvailability(preserveSelection = false) {
         selected.value = seats.value.find(item => item.id === window.seat_id && item.status === 'available') || null
         if (selected.value) { selectedWindow.value = window; start.value = previous.start; end.value = previous.end }
       }
-      if (!selectedWindow.value) message.info('原片段已变化，已清除选择，请重新核对连续空档')
+      if (!selectedWindow.value) message.info('原座位在这段时间已不可选，请换个座位。')
     }
-  } catch (failure) {
-    if (alive && requestId === mapRequest) { mapError.value = true; mapErrorText.value = failure.message; clearSelection(); if (previous) { start.value = previous.start; end.value = previous.end } }
+  } catch {
+    if (alive && requestId === mapRequest) { mapError.value = true; mapErrorText.value = '暂时查不到可用座位。'; clearSelection(); if (previous) { start.value = previous.start; end.value = previous.end } }
   } finally { if (alive && requestId === mapRequest) loading.value = false }
 }
 
@@ -360,11 +504,10 @@ function nearWindowSide(s) {
 function seatClass(s) {
   let cls
   if (!room.value?.enabled || s.status !== 'available') cls = 'seat seat-disabled'
-  else if (queryDirty.value && filterApplied.value) cls = 'seat seat-filtered-out'
   else if (!hasWindows(s)) cls = 'seat seat-filtered-out'
   else if (selected.value?.id === s.id) cls = 'seat seat-selected'
   else cls = 'seat seat-free'
-  if (isPreferredSeat(s) && s.status === 'available' && hasWindows(s)) cls += ' seat-preferred'
+  if (!queryDirty.value && isPreferredSeat(s) && s.status === 'available' && hasWindows(s)) cls += ' seat-preferred'
   if (s.near_window) {
     const side = nearWindowSide(s)
     if (side) cls += ' ' + side
@@ -397,7 +540,7 @@ function onGridLeave() {
 }
 
 function onSeatClick(s) {
-  if (loading.value || mapError.value || submitting.value || eligibilityLoading.value || restricted.value) return
+  if (queryDirty.value || loading.value || mapError.value || submitting.value || eligibilityLoading.value || restricted.value) return
   if (!room.value?.enabled) { message.info(`空间已停用：${room.value?.resource_reason || '请查看资源说明'}`); return }
   if (s.status !== 'available') {
     message.info(`${s.status === 'maintenance' ? '该座位维护中' : '该座位已停用'}：${s.resource_reason || '未提供原因'}`)
@@ -413,20 +556,35 @@ function onSeatClick(s) {
 async function confirmBooking() {
   const selectedSeat = selected.value
   if (eligibilityLoading.value || restricted.value || queryDirty.value || !policy.value || !room.value?.enabled || !selectedSeat || submitting.value || loading.value || mapError.value || !selectedWindow.value || selectedSeat.status !== 'available' || !hasWindows(selectedSeat)) return
-  if (selectedWindow.value.seat_id !== selectedSeat.id || selectedWindow.value.room_id !== room.value.id) { bookingError.value = '所选座位与空档不一致，请重新选择'; return }
-  const attempt = {room_id:room.value.id, seat_id:selectedSeat.id, date:date.value, start_time:start.value, end_time:end.value, filter_start_time:searchStart.value, learning_minutes:Number(requiredDraft.value), room_name:room.value.name, seat_no:selectedSeat.seat_no, window:{...selectedWindow.value}, computed_at:availability.value?.computed_at, strategy:availability.value?.strategy, required_minutes:availability.value?.required_minutes}
+  if (selectedWindow.value.seat_id !== selectedSeat.id || selectedWindow.value.room_id !== room.value.id) {
+    checkBookingResult.value = false
+    bookingError.value = '这个座位已不能预约，请重新选座。'
+    return
+  }
+  const { startTime, learningMinutes } = validateSearchCriteria()
+  const attempt = {room_id:room.value.id, seat_id:selectedSeat.id, date:date.value, start_time:start.value, end_time:end.value, filter_start_time:startTime, learning_minutes:learningMinutes, room_name:room.value.name, seat_no:selectedSeat.seat_no, window:{...selectedWindow.value}, computed_at:availability.value?.computed_at, strategy:availability.value?.strategy, required_minutes:availability.value?.required_minutes}
   submitting.value = true
   bookingError.value = ''; restrictionFailure.value = null
+  checkBookingResult.value = false
+  let reservationRequested = false
   try {
     try {
       const minutes = validateWindowSlot(policy.value,attempt.date,attempt.start_time,attempt.end_time,attempt.window)
-      await confirmDialog(`确认预约 ${attempt.room_name} ${attempt.seat_no}？\n${attempt.date} ${attempt.start_time}–${attempt.end_time}（${minutes}分钟，Asia/Shanghai）\n筛选条件：${attempt.filter_start_time}开始，连续学习${attempt.learning_minutes}分钟。\n完整空档：${attempt.window.available_start}–${attempt.window.available_end}；本次预约：${attempt.start_time}–${attempt.end_time}。\n请在开始起至开始后15分钟之前扫码签到。`, '预约确认', { confirmButtonText:'确认预约',cancelButtonText:'再想想' })
+      await confirmDialog(h(BookingConfirmationSummary, {
+        roomName: attempt.room_name,
+        seatNo: attempt.seat_no,
+        date: attempt.date,
+        start: attempt.start_time,
+        end: attempt.end_time,
+        minutes
+      }), '预约确认', { confirmButtonText: '确认预约', cancelButtonText: '再想想' })
     } catch (failure) {
       if (failure?.message) bookingError.value = failure.message
       return
     }
     if (!alive || !await loadPolicy(false)) return
     validateWindowSlot(policy.value,attempt.date,attempt.start_time,attempt.end_time,attempt.window)
+    reservationRequested = true
     const response = await createReservation({ seat_id:attempt.seat_id,date:attempt.date,start_time:attempt.start_time,end_time:attempt.end_time })
     if (!alive) return
     message.success(`预约成功：${response.data.room_name} ${response.data.seat_no}`)
@@ -436,8 +594,12 @@ async function confirmBooking() {
   } catch (failure) {
     if (!alive) return
     restrictionFailure.value = bookingRestrictionDetails(failure)
-    bookingError.value = failure.status === 409 ? `${failure.message}。本次未完成预约；正在按原日期和空间刷新连续空档，请重新核对。` : failure.message
-    if (currentQueryMatches({room_id:attempt.room_id,date:attempt.date,strategy:attempt.strategy,filter_start_time:attempt.filter_start_time,learning_minutes:attempt.learning_minutes})) await loadAvailability(true)
+    const outcomeUnknown = reservationRequested && (failure.status == null || failure.status === 408 || failure.status >= 500)
+    const ownConflict = failure.status === 409 && failure.message === '您在同一时段已有其他预约'
+    checkBookingResult.value = outcomeUnknown || ownConflict
+    bookingError.value = restrictionFailure.value ? '' : outcomeUnknown ? '暂时无法确认预约结果。请先查看我的预约。' : failure.message
+    if (outcomeUnknown) clearSelection()
+    if (currentQueryMatches({room_id:attempt.room_id,date:attempt.date,strategy:attempt.strategy,filter_start_time:attempt.filter_start_time,learning_minutes:attempt.learning_minutes})) await loadAvailability(!outcomeUnknown)
   } finally { if (alive) submitting.value = false }
 }
 
@@ -450,11 +612,24 @@ const seatStats = computed(() => {
 })
 onBeforeUnmount(() => {
   alive = false; mapRequest++; policyRequest++; roomsRequest++; hoverTip.value = null
+  clearInterval(eligibilityTimer)
+  document.removeEventListener('visibilitychange', recheckRestriction)
+  clearTimeout(seatSearchTimer)
   document.removeEventListener('pointerdown', closeTimeMenuOnOutside)
   document.removeEventListener('keydown', closeTimeMenuOnKey)
 })
 
+onBeforeRouteUpdate(to => {
+  if (submitting.value && to.query.zone !== route.query.zone) return false
+})
+watch(() => route.query.zone, zone => {
+  if (!roomsLoaded) return
+  selectLocation(zone)
+  void refreshSeatMap()
+})
+
 onMounted(async () => {
+  document.addEventListener('visibilitychange', recheckRestriction)
   document.addEventListener('pointerdown', closeTimeMenuOnOutside)
   document.addEventListener('keydown', closeTimeMenuOnKey)
   void loadEligibility()
@@ -466,8 +641,8 @@ onMounted(async () => {
   <div v-reveal class="page-view">
     <header class="view-heading" data-page-title>
       <h1>座位预约</h1>
-      <p class="heading-sub">设置开始时间和学习时长，选择座位后确认本次预约</p>
     </header>
+    <BookingRestrictionNotice v-if="restricted" :records="activeRestrictions" :checked-at="eligibilityCheckedAt" />
 
     <section v-if="policy" class="booking-top">
       <div class="picker-row">
@@ -484,7 +659,7 @@ onMounted(async () => {
           <SSelect :model-value="roomId" :options="zoneOptions" size="lg" placeholder="请选择区域" :disabled="submitting || roomsLoading" @update:model-value="pickRoom" />
         </div>
         <div class="picker-field">
-          <span class="picker-label">时间选择</span>
+          <span class="picker-label">预约日期</span>
           <SSelect :model-value="date" :options="dateSelectOptions" size="lg" placeholder="请选择日期" :disabled="submitting" @update:model-value="pickDate" />
         </div>
       </div>
@@ -498,24 +673,77 @@ onMounted(async () => {
         <div class="card-title-row">
           <h3>预约条件</h3>
         </div>
-        <p v-if="policyLoading" role="status">正在读取预约政策…</p>
-        <SBanner v-if="policyError" type="error" :title="policyError"><SButton size="sm" :disabled="submitting" @click="refreshPolicy">重试</SButton></SBanner>
+        <p v-if="policyLoading" role="status">正在加载可约日期…</p>
+        <SBanner v-if="policyError" type="error" :title="policyError"><SButton size="sm" :disabled="submitting || policyLoading" @click="refreshPolicy">重新加载日期</SButton></SBanner>
         <SBanner v-if="inputError" type="error" :title="inputError" />
-        <p v-if="roomsLoading" role="status">正在加载空间…</p>
-        <SBanner v-if="roomsError" type="error" :title="roomsError"><SButton size="sm" :disabled="submitting" @click="loadRooms">重试</SButton></SBanner>
+        <p v-if="roomsLoading" role="status">正在加载自习室…</p>
+        <SBanner v-if="roomsError" type="error" :title="roomsError"><SButton size="sm" :disabled="submitting || roomsLoading" @click="loadRooms">重新加载自习室</SButton></SBanner>
         <div class="filter-group">
-          <label class="filter-row">开始时间（08:00—22:00，24小时制）
-            <div ref="timePicker" class="time-picker" @keydown.esc="timeMenuOpen = false">
-              <SInput :model-value="searchStart" inputmode="text" maxlength="5" placeholder="9、9:00 或 09:00" aria-label="开始时间，可输入9或9:00，24小时制08:00至22:00" :disabled="submitting || !policy" @update:model-value="changeSearchStart" />
-              <button class="time-picker__toggle" type="button" :disabled="submitting || !policy" :aria-expanded="timeMenuOpen" aria-label="展开开始时间选项" aria-controls="booking-start-time-options" @click="toggleTimeMenu">
+          <div class="filter-row">
+            <label for="booking-start-time">开始时间（08:00—22:00，24小时制）</label>
+            <div ref="timePicker" class="time-picker">
+              <SInput id="booking-start-time" :model-value="searchStart" inputmode="text" maxlength="5" placeholder="9、9:00 或 09:00" :disabled="submitting || !policy" @update:model-value="changeSearchStart" @focus="openTimeMenu = ''" @blur="normalizeSearchStart" />
+              <button ref="timeToggle" class="time-picker__toggle" type="button" :disabled="submitting || !policy" :aria-expanded="openTimeMenu === 'start'" aria-label="展开开始时间选项" aria-controls="booking-start-time-options" @click="toggleTimeMenu">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
               </button>
-              <div v-if="timeMenuOpen" id="booking-start-time-options" class="time-picker__menu" role="listbox" aria-label="开始时间（08:00至22:00，每30分钟）">
-                <button v-for="time in timeOptions" :key="time" class="time-picker__option" type="button" role="option" :aria-selected="searchStart === time" @click="chooseSearchTime(time)">{{ time }}</button>
+              <div v-if="openTimeMenu === 'start'" id="booking-start-time-options" class="time-picker__menu" role="group" aria-label="开始时间选项">
+                <label class="time-picker__part">小时
+                  <select v-model="pickerHour" @change="applyPickedTime">
+                    <option disabled value="">请选择</option>
+                    <option v-for="hour in hourOptions" :key="hour" :value="hour">{{ hour }}</option>
+                  </select>
+                </label>
+                <label class="time-picker__part">分钟
+                  <select v-model="pickerMinute" :disabled="!pickerHour" @change="applyPickedTime">
+                    <option disabled value="">请选择</option>
+                    <option v-for="minute in pickerMinutes" :key="minute" :value="minute">{{ minute }}</option>
+                  </select>
+                </label>
               </div>
             </div>
-          </label>
-          <label class="filter-row">学习时长（分钟）<SInput :model-value="requiredDraft" inputmode="numeric" :disabled="submitting || !policy" placeholder="至少30的整数" @update:model-value="changeRequired" /></label>
+          </div>
+          <div class="filter-row">
+            <label for="booking-duration">学习时长</label>
+            <div ref="durationPicker" class="time-picker">
+              <SInput
+                id="booking-duration"
+                :model-value="durationInput"
+                inputmode="text"
+                maxlength="5"
+                placeholder="例如 01:30"
+                :disabled="submitting || !policy"
+                @update:model-value="changeDuration"
+                @focus="openTimeMenu = ''"
+                @blur="normalizeDurationInput"
+              />
+              <button
+                ref="durationToggle"
+                class="time-picker__toggle"
+                type="button"
+                :disabled="submitting || !policy"
+                :aria-expanded="openTimeMenu === 'duration'"
+                aria-label="展开学习时长选项"
+                aria-controls="booking-duration-options"
+                @click="toggleDurationMenu"
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </button>
+              <div v-if="openTimeMenu === 'duration'" id="booking-duration-options" class="time-picker__menu" role="group" aria-label="学习时长选项">
+                <label class="time-picker__part">小时
+                  <select v-model="durationHour" :disabled="submitting" @change="applyPickedDuration">
+                    <option disabled value="">请选择</option>
+                    <option v-for="hour in durationHourOptions" :key="hour" :value="hour">{{ hour }}</option>
+                  </select>
+                </label>
+                <label class="time-picker__part">分钟
+                  <select v-model="durationMinute" :disabled="!durationHour || submitting" @change="applyPickedDuration">
+                    <option v-if="!durationMinute" disabled value="">请选择</option>
+                    <option v-for="minute in durationMinuteOptions" :key="minute" :value="minute">{{ minute }}</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+          </div>
           <div class="filter-row">
             <label>座位偏好（可选）</label>
             <div class="pref-chips" role="group" aria-label="座位偏好">
@@ -523,17 +751,18 @@ onMounted(async () => {
               <button v-if="preferences.length" type="button" class="pref-chip pref-chip--clear" :disabled="submitting" @click="preferences = []">不限</button>
             </div>
           </div>
-          <SButton variant="primary" :disabled="submitting || loading || !policy || !roomId || eligibilityLoading || restricted" @click="loadAvailability()">筛选座位</SButton>
-          <p v-if="queryDirty && !loading && !mapError" role="status">设置开始时间和学习时长后，点击“筛选座位”。</p>
           <SBanner v-if="shortfall" type="warning" :title="shortfall" />
         </div>
+        <!-- 提交预约固定在卡片底部（与参考图一致） -->
+        <div class="panel-submit">
+          <SButton variant="primary" :disabled="eligibilityLoading || restricted || !policy || policyLoading || !room?.enabled || !selected || !selectedWindow || loading || mapError || queryDirty" :loading="submitting" :aria-describedby="restricted ? 'booking-disabled-reason' : undefined" @click="confirmBooking">提交预约</SButton>
+          <p v-if="restricted" id="booking-disabled-reason" class="booking-disabled-reason">预约暂停期间无法提交。</p>
+        </div>
       </section>
-      <SBanner v-if="bookingError" type="error" :title="bookingError" />
-      <SBanner v-if="eligibilityError" type="warning" :title="`未能提前核对预约资格：${eligibilityError}；提交时仍会复核`"><SButton size="sm" :disabled="eligibilityLoading" @click="loadEligibility">重试资格核对</SButton></SBanner>
-      <section v-if="restricted" class="card"><h4>预约限制</h4><p role="status">当前存在有效预约限制，暂时不能发起新预约；服务端会在提交时再次复核。</p><RestrictionRecord v-for="record in activeRestrictions" :key="record.id" :record="record" /><RouterLink to="/profile#restrictions">查看当前资格</RouterLink></section>
-      <section class="card submit-card">
-        <SButton variant="primary" size="lg" :disabled="eligibilityLoading || restricted || !policy || policyLoading || !room?.enabled || !selected || !selectedWindow || loading || mapError || queryDirty" :loading="submitting" @click="confirmBooking">提交预约</SButton>
-      </section>
+      <SBanner v-if="bookingError && !restricted" type="error" :title="bookingError">
+        <RouterLink v-if="checkBookingResult" :to="{ name: 'mine' }">查看我的预约</RouterLink>
+      </SBanner>
+      <SBanner v-if="eligibilityError" type="warning" :title="eligibilityError"><SButton size="sm" :disabled="eligibilityLoading" @click="loadEligibility">重新检查</SButton></SBanner>
     </div>
 
     <!-- 右栏：座位平面图 -->
@@ -541,26 +770,69 @@ onMounted(async () => {
       <section ref="seatCard" class="card seat-card">
         <div class="card-title-row">
           <div class="seat-heading">
-            <h3>选择座位</h3>
+            <div class="seat-space">
+              <div class="seat-room-heading">
+                <h3>{{ selectedRoom?.name || '选择座位' }}</h3>
+                <SButton v-if="selectedRoom" size="sm" variant="soft" aria-haspopup="dialog" @click="showRoomReviews = true">查看评价</SButton>
+              </div>
+              <span v-if="room" class="room-brief">开放 {{ showWindows(room.opening_windows) }}</span>
+            </div>
             <div class="row-actions">
               <SButton size="sm" :variant="presentation === 'map' ? 'primary' : 'secondary'" @click="presentation='map'">平面图</SButton>
+              <SButton size="sm" :disabled="submitting || !room || loading || mapError || !seats.length" aria-label="打开 3D 座位浏览" @click="open3D">3D</SButton>
               <SButton size="sm" :variant="presentation === 'list' ? 'primary' : 'secondary'" @click="presentation='list'">空档列表</SButton>
-              <SButton size="sm" :disabled="submitting || !room || loading" @click="searchStart ? loadAvailability(true) : loadInitialLayout()">刷新</SButton>
+              <SButton size="sm" :disabled="submitting || !roomId || !policy || loading" @click="refreshSeatMap(true)">刷新</SButton>
             </div>
-            <span v-if="room" class="room-brief">{{ room.name }} · 开放 {{ showWindows(room.opening_windows) }}</span>
-            <SButton :disabled="submitting || queryDirty || !room || loading || mapError || !seats.length" aria-label="打开 3D 选座" @click="open3D">3D</SButton>
           </div>
         </div>
 
+        <SBanner v-if="zoneNotice" type="warning" :title="zoneNotice" />
         <SBanner v-if="room?.closed_reasons?.length" type="warning" :title="room.closed_reasons.join('；')" />
-        <SBanner v-if="room && !room.enabled" type="warning" :title="`空间已停用：${room.resource_reason || '未提供原因'}`" />
-        <SBanner v-if="mapError && !inputError" type="error" :title="mapErrorText || '座位查询失败，请核对条件并重试'"><SButton size="sm" :disabled="submitting" @click="searchStart ? loadAvailability(true) : loadInitialLayout()">重试</SButton></SBanner>
-        <p v-if="!loading && !mapError && !queryDirty && availability && !results.length" role="status">当前条件下没有可约空档，请调整时间或空间。</p>
-        <p v-if="loading" role="status">正在查询可约空档…</p>
-        <div v-if="!loading && !mapError && results.length && presentation === 'list'" class="table-wrap"><div class="table-scroll" tabindex="0" aria-label="连续空档列表，可左右滑动"><table class="table availability-table"><thead><tr><th>顺序 / 座位</th><th>位置</th><th>完整空档</th><th>完整连续时长 / 建议</th><th>等待</th><th>选择</th></tr></thead><tbody><tr v-for="(window,index) in rankedResults" :key="windowKey(window)" :class="{ 'earliest-row': index === 0, 'chosen-row': windowKey(window) === windowKey(selectedWindow) }"><td>{{ index + 1 }} · {{ window.seat_no }}<STag v-if="index===0">首选</STag><STag v-if="isPreferredSeat(seatById.get(window.seat_id))" type="warning">偏好</STag></td><td>{{ window.row_no }}行{{ window.col_no }}列</td><td>{{ window.available_start }}–{{ window.available_end }}</td><td>{{ window.duration_minutes }}分钟<div>建议{{ window.suggested_start }}–{{ window.suggested_end }}</div></td><td>{{ window.wait_minutes }}分钟</td><td><SButton size="sm" :disabled="submitting || restricted" @click="chooseWindow(window)">选择该片段</SButton></td></tr></tbody></table></div></div>
-        <div class="responsive-scroll" tabindex="0" aria-label="座位平面图，可左右滑动">
+        <SBanner v-if="room && !room.enabled" type="warning" title="这间自习室暂不可预约。">{{ room.resource_reason }}</SBanner>
+        <SBanner v-if="mapError && !inputError" type="error" :title="mapErrorText || '暂时查不到可用座位。'"><SButton size="sm" :disabled="submitting || policyLoading" @click="refreshPolicy">重新查座</SButton></SBanner>
+        <p v-if="!loading && !mapError && !readOnlyBrowse && availability && !results.length" role="status">这个时段没有可约座位，试试其他时间或自习室。</p>
+        <p v-if="loading" role="status">正在查找座位…</p>
+        <p v-else-if="roomId && date && !hasSearchInputs && !restricted && !mapError" role="status">填写开始时间和学习时长后即可选座。</p>
+        <p v-if="presentation === 'list' && room && !loading && !mapError && readOnlyBrowse && !browseWindows.length" role="status">这间自习室当天没有空档。</p>
+        <div v-if="presentation === 'list' && !loading && !mapError && (readOnlyBrowse ? browseWindows.length : results.length)" class="table-wrap">
+          <div class="table-scroll" tabindex="0" aria-label="空档列表，可左右滑动">
+            <table class="table availability-table">
+              <thead>
+                <tr>
+                  <th v-if="!readOnlyBrowse">顺序</th>
+                  <th>座位</th>
+                  <th>位置</th>
+                  <th>空档时间</th>
+                  <th>连续时长</th>
+                  <th v-if="readOnlyBrowse">状态</th>
+                  <th v-else>选择</th>
+                </tr>
+              </thead>
+              <tbody v-if="readOnlyBrowse">
+                <tr v-for="window in browseWindows" :key="windowKey(window)">
+                  <td>{{ window.seat_no }}</td>
+                  <td>{{ window.row_no }}行{{ window.col_no }}列</td>
+                  <td>{{ window.available_start }}–{{ window.available_end }}</td>
+                  <td>{{ window.duration_minutes }}分钟</td>
+                  <td>当天有空档</td>
+                </tr>
+              </tbody>
+              <tbody v-else>
+                <tr v-for="(window, index) in rankedResults" :key="windowKey(window)" :class="{ 'earliest-row': index === 0, 'chosen-row': windowKey(window) === windowKey(selectedWindow) }">
+                  <td>{{ index + 1 }}</td>
+                  <td>{{ window.seat_no }}<STag v-if="index === 0">首选</STag><STag v-if="isPreferredSeat(seatById.get(window.seat_id))" type="warning">偏好</STag></td>
+                  <td>{{ window.row_no }}行{{ window.col_no }}列</td>
+                  <td>{{ window.available_start }}–{{ window.available_end }}</td>
+                  <td>{{ window.duration_minutes }}分钟<div>建议{{ window.suggested_start }}–{{ window.suggested_end }}</div></td>
+                  <td><SButton size="sm" :disabled="submitting || restricted" @click="chooseWindow(window)">选择该片段</SButton></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        <div v-if="presentation === 'map'" class="responsive-scroll" tabindex="0" aria-label="座位平面图，可左右滑动">
         <div v-loading="loading" class="seat-grid-wrap" @mouseover="onGridOver" @mouseleave="onGridLeave">
-          <div v-if="!room" class="empty-tip muted">请先选择自习室并设置预约条件</div>
+          <div v-if="!room" class="empty-tip muted">请先选择自习室和日期</div>
           <div v-else :style="frameStyle" class="room-frame">
             <!-- 顶部：窗或墙 -->
             <div class="wall wall-top" :class="{ window: windowSides.top }" aria-hidden="true"></div>
@@ -582,7 +854,7 @@ onMounted(async () => {
                 @click="onSeatClick(s)"
               >
                 <SeatPlanDesk :computer="s.zone === 'computer'" :power="s.has_power" />
-                <span class="seat-no">{{ s.seat_no }}<span v-if="rankedResults[0]?.seat_id === s.id"> · 首选</span></span><span v-if="s.matching_windows?.length && isPreferredSeat(s)" class="seat-preference">偏好</span>
+                <span class="seat-no">{{ s.seat_no }}<span v-if="!queryDirty && rankedResults[0]?.seat_id === s.id"> · 首选</span></span><span v-if="!queryDirty && s.matching_windows?.length && isPreferredSeat(s)" class="seat-preference">偏好</span>
               </button>
             </div>
             <!-- 右：窗或墙 -->
@@ -603,7 +875,10 @@ onMounted(async () => {
     </div>
   </div>
 
-  <SeatExplorer v-if="show3D" ref="explorer" :origin="seatCard" :room="room" :seats="seats" :preferences="preferences" :selected-id="selected?.id" :selected-window="selectedWindow" :date="date" :start="start" :end="end" :requested-start="searchStart" :loading="loading" :submitting="submitting" :submit-error="bookingError || policyError" :restriction-failure="restrictionFailure" :policy-ready="!!policy && !policyLoading && !queryDirty" :strategy-label="strategyLabel" :required-minutes="availability?.learning_minutes" :shortfall="shortfall" @select="onSeatClick" @submit="confirmBooking" @closed="show3D = false" />
+  <SDialog v-model="showRoomReviews" :title="selectedRoom ? `${selectedRoom.name} · 空间评价` : '空间评价'" width="560px">
+    <RoomReviewsView v-if="selectedRoom" :key="selectedRoom.id" :room-id="selectedRoom.id" />
+  </SDialog>
+  <SeatExplorer v-if="show3D" ref="explorer" :origin="seatCard" :room="room" :seats="seats" :preferences="preferences" :selected-id="selected?.id" :selected-window="selectedWindow" :date="date" :start="start" :end="end" :loading="loading" :submitting="submitting" :browsing-only="readOnlyBrowse" :submit-error="restricted ? '' : bookingError || policyError" :restriction-records="activeRestrictions" :eligibility-checked-at="eligibilityCheckedAt" :policy-ready="!!policy && !policyLoading && !queryDirty" :check-booking-result="checkBookingResult" :shortfall="shortfall" @select="onSeatClick" @submit="confirmBooking" @closed="show3D = false" />
 
   <!-- 座位悬浮提示 -->
   <Teleport to="body">
@@ -622,24 +897,79 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.booking-split{grid-template-columns:360px minmax(0,1fr)}
+.booking-disabled-reason { margin: 5px 0 0; font-size: var(--fs-caption); color: var(--text-2); }
+/* 背景层是 z-index:0 的定位元素，正文块同样进入定位层以绘制在其上 */
+.view-heading,
+.booking-top,
+.booking-split {
+  position: relative;
+}
+/* 左列：浅色磨砂卡片（含提交预约），约 80% 白色 + 模糊，深色文字 */
+.booking-split .split-left .card.responsive-compact {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  border-color: rgba(255, 255, 255, .55);
+  background: rgba(255, 255, 255, .72);
+  backdrop-filter: blur(18px);
+  color: #2c3833;
+}
+.booking-split .split-left .card.responsive-compact .card-title-row h3 { color: #1e2a26; }
+/* 座位偏好标签：字体样式与「学习时长（分钟）」一致（同字号/字重/颜色/字距） */
+.booking-split .split-left .card.responsive-compact .filter-row > label {
+  font-size: inherit;
+  font-weight: inherit;
+  letter-spacing: inherit;
+  color: inherit;
+}
+.booking-split .split-left .card.responsive-compact .filter-row { color: #3a4642; }
+.booking-split .split-left .card.responsive-compact p[role='status'] { color: #5c6862; }
+.booking-split .split-left .card.responsive-compact .card-title-row { margin-bottom: 4px; }
+/* 恢复「预约条件」标题：全局 workspace.css 会隐藏左列首卡的标题行 */
+.booking-split .split-left > .card:first-child .card-title-row { display: flex; }
+/* 提交预约固定在卡片底部 */
+.booking-split .split-left .panel-submit { margin-top: auto; padding-top: 32px; }
+.booking-split .split-left .panel-submit :deep(.s-btn) { width: 100%; }
+.booking-split{grid-template-columns:360px minmax(0,1fr);align-items:stretch}
 .booking-split .filter-group{display:grid;grid-template-columns:1fr;gap:14px}
 .booking-split .split-left{display:flex;flex-direction:column;gap:14px;min-width:0}
-.booking-split .submit-card{display:block}
-.booking-split .submit-card :deep(.s-btn){width:100%}
 .time-range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:end}
 .time-range label{display:grid;gap:6px;font-size:var(--fs-caption)}
 .time-sep{padding-bottom:10px;color:var(--text-3);font-size:var(--fs-body-sm)}
 .time-duration{margin:0;color:var(--text-2);font-size:var(--fs-body-sm)}
 .time-picker{position:relative;display:flex;align-items:center;gap:8px;width:100%}
 .time-picker :deep(.s-input){flex:1;min-width:0}
-.time-picker__toggle{display:grid;place-items:center;flex:0 0 42px;width:42px;height:38px;padding:0;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);color:var(--text-2);cursor:pointer;transition:background var(--dur-1) var(--ease),border-color var(--dur-1) var(--ease),color var(--dur-1) var(--ease)}
+.time-picker__toggle{display:grid;place-items:center;flex:0 0 38px;width:38px;height:34px;padding:0;border:0;border-radius:var(--r-md);background:transparent;color:#4f5b55;cursor:pointer;transition:background var(--dur-1) var(--ease),border-color var(--dur-1) var(--ease),color var(--dur-1) var(--ease)}
 .time-picker__toggle:hover:not(:disabled){background:var(--primary-faint);border-color:var(--primary);color:var(--primary)}
 .time-picker__toggle:disabled{opacity:.55;cursor:not-allowed}
 .time-picker__toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.time-picker__menu{position:absolute;z-index:var(--z-popover);top:calc(100% + 6px);right:0;left:0;display:grid;grid-template-columns:1fr;gap:3px;max-height:222px;overflow-y:auto;padding:6px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface);box-shadow:var(--shadow-2);overscroll-behavior:contain}
-.time-picker__option{min-height:32px;padding:5px 10px;border:1px solid transparent;border-radius:var(--r-sm);background:transparent;color:var(--text-1);text-align:left;font:inherit;font-variant-numeric:tabular-nums;cursor:pointer}
-.time-picker__option:hover,.time-picker__option[aria-selected='true']{border-color:var(--primary);background:var(--primary-faint);color:var(--primary)}
+.time-picker__menu {
+  position: absolute;
+  z-index: var(--z-popover);
+  inset: calc(100% + 6px) 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-2);
+}
+.time-picker__part { display: grid; gap: 5px; min-width: 0; color: var(--text-2); }
+.time-picker__part select {
+  width: 100%;
+  min-height: 36px;
+  padding-inline: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface-2);
+  color: var(--text-1);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.time-picker__part select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.time-picker__part select:disabled { opacity: .55; }
 .more-filters{border-top:1px solid var(--hairline);padding-top:10px;display:grid;gap:10px}
 .more-filters summary{cursor:pointer;color:var(--text-3);font-size:var(--fs-caption);list-style:none}
 .more-filters summary::-webkit-details-marker{display:none}
@@ -652,18 +982,20 @@ onMounted(async () => {
 .pref-chip:disabled{opacity:.55;cursor:not-allowed}
 .pref-chip--clear{border-style:dashed;color:var(--text-3)}
 .seat-free.seat-preferred{box-shadow:inset 0 0 0 2px var(--amber-strong),0 2px 3px #0000000a}
-.room-brief{color:var(--text-3);font-size:var(--fs-caption);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.room-brief { color: var(--text-3); font-size: var(--fs-caption); overflow-wrap: anywhere; }
 @media(max-width:1100px){.booking-split{grid-template-columns:minmax(0,1fr)}}
-.booking-top{display:block;margin-bottom:20px}
+/* 顶部功能行：白磨砂卡（与左侧「预约条件」一致） */
+.booking-top{display:block;margin-bottom:20px;padding:18px 20px 20px;border:1px solid rgba(255,255,255,.55);border-radius:var(--r-xl);background:rgba(255,255,255,.72);backdrop-filter:blur(18px)}
 .picker-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,.7fr) minmax(0,1.2fr);gap:14px;align-items:end}
 .picker-field{display:grid;gap:6px;min-width:0}
-.picker-label{font-size:var(--fs-caption);color:var(--text-2)}
+.picker-label{font-size:var(--fs-caption);color:#3a4642}
 @media(max-width:1000px){.picker-row{grid-template-columns:1fr 1fr}}
 @media(max-width:640px){.picker-row{grid-template-columns:1fr}}
 .shortfall-warning{color:var(--amber-strong)}.availability-table{min-width:680px}.earliest-row{background:var(--primary-weak)}.chosen-row{outline:1px solid var(--primary)}.seat-preference{font-size:11px;color:var(--text-2)}
 .resource-summary { font-size:var(--fs-caption); color:var(--text-3); line-height:1.7; overflow-wrap:anywhere; margin-bottom:12px; }
 .seat-card .seat-heading { width: 100%; display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
-.seat-heading h3 { flex: 0 0 auto; }
+.seat-space { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
+.seat-room-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
 /* 自习室选择器 + 示意卡片：与标题相邻、整体靠左 */
 .seat-head-tools {
   display: flex;
@@ -795,7 +1127,15 @@ onMounted(async () => {
 /* 座位图 */
 .seat-card {
   min-height: 0;
+  /* 选座卡片：与左侧「预约条件」一致的白磨砂卡 */
+  border-color: rgba(255, 255, 255, .55);
+  background: rgba(255, 255, 255, .72);
+  backdrop-filter: blur(18px);
 }
+.seat-card .seat-heading h3,
+.seat-card .card-title-row h3 { color: #1e2a26; }
+.seat-card .room-brief { color: #5c6862; }
+.seat-card p[role='status'] { color: #5c6862; }
 .booking-split > .split-right { align-self: start; }
 .booking-split > .split-right > .seat-card:first-child { flex: 0 0 auto; }
 .seat-grid-wrap {
@@ -1011,18 +1351,10 @@ onMounted(async () => {
   background: var(--seat-tip-bg);
 }
 
-/* 提交预约 */
-.submit-card {
-  display: block;
-  background: var(--primary-faint);
-  border-color: var(--border-strong);
-}
-
 @media (max-width: 720px) {
   .seat-grid-wrap { padding: 10px; min-width: max-content; }
   .seat-grid { padding: 8px; }
   .seat { border-radius: var(--r-sm); font-size: 10px; }
-  .submit-card :deep(.s-btn) { width: 100%; }
   .seat-card { overflow: hidden; }
 }
 </style>
