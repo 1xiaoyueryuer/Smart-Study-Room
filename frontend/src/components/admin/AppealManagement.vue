@@ -18,7 +18,7 @@ import RecordPageControls from '../RecordPageControls.vue'
 import SDialog from '../ui/SDialog.vue'
 const emit = defineEmits(['open-reservation', 'open-complaint', 'refreshed', 'reviewed'])
 const filters=ref({status:'submitted'}),appliedFilters=ref(null),snapshot=ref(null),snapshotQuery=ref(null),fields=recordFields('appeal',true)
-const items=ref([]),loaded=ref(false),loading=ref(false),error=ref(''),detail=ref(null),detailLoading=ref(false),detailError=ref(''),selectedId=ref(null);let alive=true,listSequence=0,detailSequence=0
+const items=ref([]),loaded=ref(false),loading=ref(false),error=ref(''),detail=ref(null),detailLoading=ref(false),detailError=ref(''),selectedId=ref(null),activeDetailTab=ref('original');let alive=true,listSequence=0,detailSequence=0
 const blank=()=>({decision:'',reason:'',verification_note:'',facts_confirmed:false})
 const drafts=new Map(),copyDraft=value=>JSON.parse(JSON.stringify(value))
 const reviewForm=ref(blank()),reviewDialog=ref(null),reviewing=ref(false),readPending=ref(false),reviewError=ref(''),receipt=ref(null)
@@ -58,7 +58,7 @@ async function loadList(force = true, next) {
 async function openDetail(id,{afterWrite=false,internal=false}={}){if((reviewing.value||readPending.value)&&!afterWrite&&!internal)return false;
   if(selectedId.value!==id){
     if(selectedId.value!==null){if(receipt.value?.appeal.id===selectedId.value)drafts.delete(selectedId.value);else drafts.set(selectedId.value,copyDraft(reviewForm.value))}
-    reviewForm.value=copyDraft(drafts.get(id)||blank());reviewError.value='';receipt.value=null
+    reviewForm.value=copyDraft(drafts.get(id)||blank());reviewError.value='';receipt.value=null;activeDetailTab.value='original'
   }
   const ticket=++detailSequence;selectedId.value=id;if(!afterWrite)detail.value=null;detailLoading.value=true;detailError.value='';try{const response=await getAdminAppeal(id);if(!alive||ticket!==detailSequence)return;if(!validAppealDetail(response.data)||response.data.id!==id||!Number.isSafeInteger(response.data.subject?.id))throw new Error('管理申诉详情返回不完整');detail.value=response.data;if(afterWrite){readPending.value=false;reviewForm.value=blank()}}catch(failure){if(alive&&ticket===detailSequence)detailError.value=(afterWrite?'审核已保存，详情读取失败，请只重试读取，不要重新审核：':'')+failure.message}finally{if(alive&&ticket===detailSequence)detailLoading.value=false}}
 async function review(){if(reviewing.value||readPending.value||detailLoading.value||detailError.value||detail.value?.status!=='submitted')return
@@ -122,8 +122,16 @@ onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence
       <p v-if="detailLoading" role="status">正在鉴权读取原申诉与材料…</p>
       <SBanner v-else-if="detailError" type="error" :title="detailError"/>
       <template v-if="detail&&!detailLoading&&!detailError">
-        <p>申诉人：#{{detail.subject.id}} {{detail.subject.real_name}} / {{detail.subject.username}} · {{detail.subject.campus_id||'校园编号未登记'}} · {{detail.subject.role==='staff'?'教职工':detail.subject.role==='student'?'学生':'管理员'}} · {{detail.subject.status==='active'?'启用':'停用'}}</p>
-        <section class="management-context">
+        <div class="detail-tabs" role="tablist" aria-label="管理申诉详情分类">
+          <button type="button" role="tab" :aria-selected="activeDetailTab==='original'" :class="{active:activeDetailTab==='original'}" @click="activeDetailTab='original'">申诉原件</button>
+          <button type="button" role="tab" :aria-selected="activeDetailTab==='progress'" :class="{active:activeDetailTab==='progress'}" @click="activeDetailTab='progress'">审核进度</button>
+        </div>
+        <div v-show="activeDetailTab==='original'" class="detail-section original-tab">
+          <p>申诉人：#{{detail.subject.id}} {{detail.subject.real_name}} / {{detail.subject.username}} · {{detail.subject.campus_id||'校园编号未登记'}} · {{detail.subject.role==='staff'?'教职工':detail.subject.role==='student'?'学生':'管理员'}} · {{detail.subject.status==='active'?'启用':'停用'}}</p>
+          <AppealRecord :record="detail" section="original" />
+        </div>
+        <div v-show="activeDetailTab==='progress'" class="detail-section progress-tab">
+          <section class="management-context">
           <h4>管理核查来源（当前）</h4>
           <template v-if="detail.management_context?.violation">
             <p>当前违规#{{detail.management_context.violation.id}} · 主体账号#{{detail.management_context.violation.user_id}} · {{violationLabels[detail.management_context.violation.type]||detail.management_context.violation.type}} · {{detail.management_context.violation.source==='manual'?'管理员核实后登记':detail.management_context.violation.source==='automatic'?'系统自动事件':detail.management_context.violation.source}} · 当前{{detail.management_context.violation.status==='active'?'有效':detail.management_context.violation.status==='revoked'?'已撤销':detail.management_context.violation.status}}</p>
@@ -138,8 +146,8 @@ onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence
           </template>
           <p v-else>管理来源未返回，请刷新。</p>
         </section>
-        <AppealRecord :record="detail"/>
-        <section v-if="detail.review">
+          <AppealRecord :record="detail" section="progress" />
+          <section v-if="detail.review">
           <p class="source-reason">管理私有审核依据：{{detail.review.verification_note}}</p>
           <p>管理员核实自报：{{detail.review.facts_confirmed===true?'已确认':'未提供'}}</p>
         </section>
@@ -152,6 +160,7 @@ onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence
           <label><span><input v-model="reviewForm.facts_confirmed" type="checkbox" :disabled="reviewing||readPending"/> 管理员自报已核实审核依据</span></label>
           <SButton type="submit" variant="primary" :disabled="reviewing||readPending">只读预览审核影响</SButton>
         </form>
+        </div>
       </template>
       <template #footer>
         <SButton :loading="detailLoading" :disabled="reviewing" @click="refreshDetail">刷新原件</SButton>
@@ -170,6 +179,12 @@ onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence
 <style scoped>
 .record-box{border:1px solid var(--border);border-radius:var(--r-lg);padding:16px;display:grid;gap:12px;min-height:120px;min-width:0}
 .appeal-management,.appeal-management>.card{display:grid;gap:16px;min-width:0;overflow-wrap:anywhere}
+.detail-tabs{display:flex;gap:6px;border-bottom:1px solid var(--border);margin:0 0 2px}
+.detail-tabs button{border:0;background:transparent;color:var(--text-3);padding:8px 16px;font:inherit;font-weight:600;border-bottom:2px solid transparent;cursor:pointer}
+.detail-tabs button.active{color:var(--primary-active);border-bottom-color:var(--primary)}
+.detail-tabs button[aria-selected="true"]{color:var(--primary-active);border-bottom-color:var(--primary)}
+.detail-section{display:grid;gap:16px;min-width:0}
+.detail-section>p{margin:0}
 .review-form{display:grid;gap:16px}
 .review-form label{display:grid;gap:8px}
 .management-context{display:grid;gap:12px;padding:14px;background:var(--surface-2);border-radius:var(--r-md)}
