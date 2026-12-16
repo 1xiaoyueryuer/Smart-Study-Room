@@ -9,7 +9,8 @@ const props = defineProps({
   record: { type: Object, required: true },
   targetProgress: { type: Object, default: null },
   compact: { type: Boolean, default: false },
-  management: Boolean
+  management: Boolean,
+  hideProgress: Boolean
 })
 // 单行「问题：回答」的说明按字段行展示；多行说明保持正文段落
 const descriptionField = computed(() => parseDescriptionField(props.record?.description))
@@ -107,7 +108,7 @@ function eventLabel(event) {
       </div>
     </details>
 
-    <section v-if="record.events?.some(event => event.type !== 'submitted')" class="record-section">
+    <section v-if="!hideProgress && record.events?.some(event => event.type !== 'submitted')" class="record-section">
       <h4>处理进度</h4>
       <ol class="progress-list">
         <li v-for="event in record.events.filter(event => event.type !== 'submitted')" :key="event.id">
