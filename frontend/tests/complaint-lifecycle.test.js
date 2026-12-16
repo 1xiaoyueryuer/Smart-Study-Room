@@ -186,3 +186,16 @@ test('feedback and owner lifecycle adapters preserve version and UUID on exact a
   module.namespace.feedbackComplaint(88,{...body,result:'公开反馈',basis:'公开依据'});module.namespace.withdrawComplaint(88,body);module.namespace.confirmComplaintFeedback(88,body);module.namespace.objectComplaintFeedback(88,{...body,description:'异议说明'})
   assert.deepEqual(calls.map(call=>call[0]),['/admin/complaints/88/feedback','/complaints/88/withdraw','/complaints/88/confirm','/complaints/88/object']);assert.equal(calls.every(call=>call[1].operation_id==='immutable-key'&&call[1].version===3),true);assert.equal(calls[3][1].description,'异议说明')
 })
+
+test('owner complaint visibility edit puts save/cancel in the heading row and shows one visibility label', async () => {
+  const detail = await readFile(new URL('../src/views/ComplaintDetailView.vue', import.meta.url), 'utf8')
+  const fields = await readFile(new URL('../src/components/ComplaintVisibilityFields.vue', import.meta.url), 'utf8')
+  const heading = detail.indexOf('class="visibility-heading"')
+  const actions = detail.indexOf('class="visibility-actions"')
+  const save = detail.indexOf('@click="saveVisibility()"')
+  const cancel = detail.indexOf('@click="cancelVisibility"')
+  assert.ok(heading > 0 && actions > heading && save > actions && cancel > save)
+  assert.match(detail, /<ComplaintVisibilityFields[^>]*hide-legend/)
+  assert.doesNotMatch(detail, /class="row-actions"[\s\S]{0,500}预览并保存/)
+  assert.match(fields, /<legend v-if="!hideLegend">可见范围<\/legend>/)
+})
