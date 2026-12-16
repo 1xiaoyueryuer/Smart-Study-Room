@@ -195,3 +195,13 @@ test('restriction list summary keeps only the main fields while full details rem
   assert.match(management, /<RestrictionRecord :record="record" summary-only \/>/)
   assert.match(management, /<RestrictionRecord :record="selected" \/>/)
 })
+
+
+test('restriction creation opens from the title row next to refresh', async () => {
+  const source = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
+  assert.match(source, /class="title-actions"/)
+  assert.match(source, /@click="openCreate">新增限制</)
+  assert.match(source, /<SDialog :model-value="createOpen" title="新增预约限制"/)
+  assert.doesNotMatch(source, /<form class="card write-form"/)
+  assert.match(source, /createOpen.value=false/)
+})
