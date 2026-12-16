@@ -105,6 +105,7 @@ test('management review detail shows reviewer as name/student id and omits redun
  assert.equal(page.reviewerText({ subject: { username: 'staff01', campus_id: 'S0001' } }), 'staff01 / S0001')
  const source = await readFile(new URL('../src/components/admin/ReviewManagement.vue', import.meta.url), 'utf8')
  assert.match(source, /<th>评价人<\/th><td>\{\{ reviewerText\(detail\) \}\}<\/td>/)
+ assert.match(source, /class="review-error"/)
  assert.doesNotMatch(source, /管理员不可改评分或原文|版本\{\{detail\.version\}\}|本人预约|detail\.subject\.username\}\} \/ \{\{detail\.subject\.campus_id/)
  assert.match(source, /<tr v-if="detail\.hidden"><th>隐藏理由<\/th>/)
  assert.match(source, /<tr v-if="detail\.admin_reply"><th>管理回复<\/th>/)
