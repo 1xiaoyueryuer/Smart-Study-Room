@@ -32,7 +32,7 @@ const appliedSummary=computed(()=>{if(!appliedFilters.value)return '';const valu
 function setLevel(level){if(listLoading.value)return;filters.value={...filters.value,priority:level};void loadList(false)}
 watch(()=>filters.value.scope,(scope)=>{if(scope!=='facility_repair'&&filters.value.priority!==null)filters.value={...filters.value,priority:null}})
 const selectedId=ref(null),detail=ref(null),detailLoading=ref(false),detailError=ref(''),users=ref([]),rooms=ref([]),optionsError=ref('')
-const sourceEventId=ref(null),activeDetailTab=ref('progress')
+const sourceEventId=ref(null),activeDetailTab=ref('details')
 const submitting=ref(false),unknown=ref(false),readPending=ref(false),actionError=ref(''),writeNotice=ref(''),pending=ref(null)
 const busy=computed(()=>submitting.value||unknown.value||readPending.value)
 const blank=()=>({outcome:'',occurred_at:'',public_note:'',private_note:'',subject_user_id:null,identity_confirmed:false,identity_basis:'',facts_confirmed:false,valid_reservation_confirmed:false})
@@ -59,7 +59,7 @@ async function loadOptions(){optionsError.value='';try{const [accounts,resources
 async function loadList(force=true,next){if(busy.value&&force!==true)return false;const ticket=++listSequence,source=force===false?filters.value:appliedFilters.value||filters.value;const backend={...source},scope=backend.scope;delete backend.scope;if(scope==='occupation')backend.type='occupation';else if(scope==='facility_repair'){backend.type='service';backend.service_kind='facility_repair'}else if(scope==='other_service'){backend.type='service';backend.service_kind='other_service'}if(scope!=='facility_repair')delete backend.priority;let query;try{query=recordQuery(backend,force===false?1:next||snapshot.value?.page||1)}catch(e){listError.value=e.message;return false}listLoading.value=true;listError.value='';try{const {data}=await listAdminComplaints(query);if(!alive||ticket!==listSequence)return false;if(!validRecordPage(data,query))throw new Error('管理投诉分页返回不完整');items.value=data.items;appliedFilters.value={...source};snapshot.value=data;snapshotQuery.value={...query};loaded.value=true;emit('refreshed');return true}catch(failure){if(alive&&ticket===listSequence)listError.value=failure.message;return false}finally{if(alive&&ticket===listSequence)listLoading.value=false}}
 async function readDetail(id,{afterWrite=false}={}){const ticket=++detailSequence;detailLoading.value=true;detailError.value=''
   try{const response=await getAdminComplaint(id);if(!alive||ticket!==detailSequence)return false;const value=response.data;if(value?.id!==id||!Array.isArray(value.admin_events)||!Number.isInteger(value.version))throw new Error('管理详情返回不完整');detail.value=value
-    if(!afterWrite)activeDetailTab.value=['submitted','processing'].includes(value.status)?'progress':'details'
+    if(!afterWrite)activeDetailTab.value='details'
     if(afterWrite){readPending.value=false;if(pending.value?.action==='verification')form.value=blank();if(pending.value?.action==='feedback')feedbackForm.value={result:'',basis:''};if(pending.value?.action==='accept')triageForm.value={initialArrangement:''};if(['accept','service_progress'].includes(pending.value?.action)&&value?.service_kind==='facility_repair')repairProgressForm.value=serviceProgressDraft(value);if(pending.value?.action==='violation')delete violationReasons.value[pending.value.event_id];pending.value=null}return true
   }catch(failure){if(alive&&ticket===detailSequence)detailError.value=(afterWrite?'操作已保存，详情读取失败，请重试读取，不要重复写入：':'')+failure.message;return false}
   finally{if(alive&&ticket===detailSequence)detailLoading.value=false}
@@ -67,7 +67,7 @@ async function readDetail(id,{afterWrite=false}={}){const ticket=++detailSequenc
 function serviceProgressDraft(value){const handoff=value?.admin_events?.find(event=>event.type==='service_progress'&&event.service_progress_stage==='handoff');return handoff?{stage:'progress',maintenance_channel:handoff.maintenance_channel,handed_off_at:String(handoff.handoff_at||'').replace(/(?:Z|[+-]\d{2}:\d{2})$/,''),public_note:''}:{stage:'handoff',maintenance_channel:'',handed_off_at:'',public_note:''}}
 async function openDetail(id, eventId=null){
   if(busy.value)return
-  scope++;selectedId.value=id;sourceEventId.value=eventId;activeDetailTab.value='progress';detail.value=null;form.value=blank();feedbackForm.value={result:'',basis:''};triageForm.value={initialArrangement:''};repairProgressForm.value=serviceProgressDraft(null);violationReasons.value={};actionError.value='';writeNotice.value='';pending.value=null
+  scope++;selectedId.value=id;sourceEventId.value=eventId;activeDetailTab.value='details';detail.value=null;form.value=blank();feedbackForm.value={result:'',basis:''};triageForm.value={initialArrangement:''};repairProgressForm.value=serviceProgressDraft(null);violationReasons.value={};actionError.value='';writeNotice.value='';pending.value=null
   const result=await readDetail(id)
   if(result&&detail.value?.service_kind==='facility_repair')repairProgressForm.value=serviceProgressDraft(detail.value)
   if(result&&eventId){
