@@ -35,60 +35,114 @@ function completeEvaluation(value) {
 <template>
   <article class="restriction-record">
     <header class="record-heading">
-      <h4>预约限制 #{{ record.id }}</h4>
-      <span class="record-status" :class="{ 'record-status--active': record.status === 'active' }">
-        {{ restrictionStatuses[record.status] || record.status }}
-      </span>
+      <div class="record-title">
+        <h4>预约限制 #{{ record.id }}</h4>
+        <span class="record-status" :class="{ 'record-status--active': record.status === 'active' }">
+          {{ restrictionStatuses[record.status] || record.status }}
+        </span>
+      </div>
       <p v-if="restrictionSources[record.source]" class="record-source">{{ restrictionSources[record.source] }}</p>
     </header>
-    <dl class="record-summary">
-      <div class="record-reason">
-        <dt>限制原因</dt>
-        <dd class="public-reason">{{ record.legacy_remaining_only ? '原限制原因未记录' : record.reason }}</dd>
-      </div>
-      <div class="record-time">
-        <dt>{{ record.legacy_remaining_only ? '历史记录开始时间' : '生效时间' }}</dt>
-        <dd>{{ formatCampusDateTime(record.starts_at) }}</dd>
-      </div>
-      <div class="record-time">
-        <dt>截止时间</dt>
-        <dd>{{ formatCampusDateTime(record.ends_at) }}</dd>
-      </div>
-    </dl>
-    <p v-if="record.legacy_remaining_only" class="record-source">原生效时间未记录，以上为后来补录的限制期限。</p>
+    <table class="record-table summary-table">
+      <tbody>
+        <tr class="record-reason">
+          <th>限制原因</th>
+          <td class="public-reason">{{ record.legacy_remaining_only ? '原限制原因未记录' : record.reason }}</td>
+        </tr>
+        <tr>
+          <th>{{ record.legacy_remaining_only ? '历史记录开始时间' : '生效时间' }}</th>
+          <td>{{ formatCampusDateTime(record.starts_at) }}</td>
+        </tr>
+        <tr>
+          <th>截止时间</th>
+          <td>{{ formatCampusDateTime(record.ends_at) }}</td>
+        </tr>
+        <tr v-if="record.legacy_remaining_only">
+          <td colspan="2" class="record-note">原生效时间未记录，以上为后来补录的限制期限。</td>
+        </tr>
+      </tbody>
+    </table>
     <component :is="collapseDetails ? 'details' : 'div'" class="record-details">
       <summary v-if="collapseDetails">限制详情</summary>
       <div class="record-detail-content">
-        <p>记录时间 {{ formatCampusDateTime(record.created_at) }}<span v-if="record.creator_display_name"> · {{ record.creator_display_name }}</span></p>
+        <table class="record-table detail-table">
+          <tbody>
+            <tr>
+              <th>记录时间</th>
+              <td>{{ formatCampusDateTime(record.created_at) }}<span v-if="record.creator_display_name"> · {{ record.creator_display_name }}</span></td>
+            </tr>
+            <tr v-if="record.effects_applied_at">
+              <th>预约调整时间</th>
+              <td>{{ formatCampusDateTime(record.effects_applied_at) }}</td>
+            </tr>
+            <template v-if="record.released_at">
+              <tr>
+                <th>解除时间</th>
+                <td>{{ formatCampusDateTime(record.released_at) }}<span v-if="record.releaser_display_name"> · {{ record.releaser_display_name }}</span></td>
+              </tr>
+              <tr v-if="record.release_reason">
+                <th>解除原因</th>
+                <td class="public-reason">{{ record.release_reason }}</td>
+              </tr>
+              <tr>
+                <td colspan="2" class="record-note">如需使用已取消的座位，请重新预约。</td>
+              </tr>
+            </template>
+            <tr v-if="record.notified_at">
+              <th>通知时间</th>
+              <td>{{ formatCampusDateTime(record.notified_at) }}</td>
+            </tr>
+            <tr v-if="record.release_notified_at">
+              <th>解除通知</th>
+              <td>{{ formatCampusDateTime(record.release_notified_at) }}</td>
+            </tr>
+          </tbody>
+        </table>
         <section v-if="record.source==='automatic'" class="automatic-evaluation">
           <h5>触发限制的违规记录</h5>
           <template v-if="record.automatic_evaluation">
-            <p>累计 {{ record.automatic_evaluation.threshold }} 次有效违规，暂停预约 {{ durationText(record.automatic_evaluation.duration_hours) }}。</p>
-            <p>决定时间 {{ formatCampusDateTime(record.automatic_evaluation.evaluated_at) }}</p>
-            <p>统计时间 {{ formatCampusDateTime(record.automatic_evaluation.window_start) }} 至 {{ formatCampusDateTime(record.automatic_evaluation.window_end) }}</p>
+            <table class="record-table detail-table">
+              <tbody>
+                <tr>
+                  <th>累计情况</th>
+                  <td>累计 {{ record.automatic_evaluation.threshold }} 次有效违规，暂停预约 {{ durationText(record.automatic_evaluation.duration_hours) }}。</td>
+                </tr>
+                <tr>
+                  <th>决定时间</th>
+                  <td>{{ formatCampusDateTime(record.automatic_evaluation.evaluated_at) }}</td>
+                </tr>
+                <tr>
+                  <th>统计时间</th>
+                  <td>{{ formatCampusDateTime(record.automatic_evaluation.window_start) }} 至 {{ formatCampusDateTime(record.automatic_evaluation.window_end) }}</td>
+                </tr>
+              </tbody>
+            </table>
           </template>
-          <p v-if="!completeEvaluation(record.automatic_evaluation)" role="alert">暂时无法显示完整的违规记录。</p>
-          <ol v-if="Array.isArray(record.automatic_evaluation?.source_violations)">
-            <li v-for="(item, index) in record.automatic_evaluation.source_violations" :key="item?.id || 'missing-' + index">
-              <template v-if="item">
-                <p>违规 #{{ item.id }} · {{ violationTypeLabels[item.type] || '其他违规' }} · {{ item.status==='revoked'?'已撤销':item.status==='active'?'有效':item.status }}</p>
-                <p>发生时间 {{ formatCampusDateTime(item.occurred_at) }}</p>
-                <p>登记时间 {{ formatCampusDateTime(item.registered_at) }}<span v-if="item.source==='manual'"> · 管理员登记</span><span v-else-if="item.source==='automatic'"> · 系统登记</span></p>
-                <p class="public-reason">{{ item.reason }}</p>
-                <p v-if="item.source!=='manual' && item.reservation_id">关联预约 #{{ item.reservation_id }}</p>
-              </template>
-              <p v-else>这条违规记录暂时无法显示。</p>
-            </li>
-          </ol>
+          <p v-if="!completeEvaluation(record.automatic_evaluation)" role="alert" class="record-note">暂时无法显示完整的违规记录。</p>
+          <div v-if="Array.isArray(record.automatic_evaluation?.source_violations)" class="violation-table-wrap">
+            <table class="violation-table">
+              <thead>
+                <tr><th>违规记录</th><th>发生时间</th><th>登记时间</th><th>说明</th></tr>
+              </thead>
+              <tbody>
+                <template v-for="(item, index) in record.automatic_evaluation.source_violations" :key="item?.id || 'missing-' + index">
+                  <tr v-if="item">
+                    <td><strong>违规 #{{ item.id }} · {{ violationTypeLabels[item.type] || '其他违规' }} · {{ item.status==='revoked'?'已撤销':item.status==='active'?'有效':item.status }}</strong></td>
+                    <td>{{ formatCampusDateTime(item.occurred_at) }}</td>
+                    <td>{{ formatCampusDateTime(item.registered_at) }}<span v-if="item.source==='manual'"> · 管理员登记</span><span v-else-if="item.source==='automatic'"> · 系统登记</span></td>
+                    <td>
+                      <span class="public-reason">{{ item.reason }}</span>
+                      <span v-if="item.source!=='manual' && item.reservation_id" class="record-reservation">关联预约 #{{ item.reservation_id }}</span>
+                    </td>
+                  </tr>
+                  <tr v-else>
+                    <td colspan="4">这条违规记录暂时无法显示。</td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
         </section>
-        <p v-if="record.effects_applied_at">预约调整时间 {{ formatCampusDateTime(record.effects_applied_at) }}</p>
-        <template v-if="record.released_at">
-          <p>解除时间 {{ formatCampusDateTime(record.released_at) }}<span v-if="record.releaser_display_name"> · {{ record.releaser_display_name }}</span></p>
-          <p v-if="record.release_reason" class="public-reason">{{ record.release_reason }}</p>
-          <p>如需使用已取消的座位，请重新预约。</p>
-        </template>
-        <p v-if="record.notified_at">通知时间 {{ formatCampusDateTime(record.notified_at) }}</p>
-        <p v-if="record.release_notified_at">解除通知 {{ formatCampusDateTime(record.release_notified_at) }}</p>
       </div>
     </component>
   </article>
@@ -106,14 +160,16 @@ function completeEvaluation(value) {
 }
 .record-heading {
   display: grid;
-  grid-template-columns: max-content max-content;
-  justify-content: start;
+  gap: 4px;
+}
+.record-title {
+  display: flex;
   align-items: center;
-  gap: 6px 10px;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 .record-heading h4 { font-size: 18px; }
-.record-heading .record-source { grid-column: 1 / -1; }
-.restriction-record :is(h4, h5, p, dl, dd) { margin: 0; }
+.restriction-record :is(h4, h5, p, table) { margin: 0; }
 .record-status {
   padding: 2px 8px;
   border-radius: var(--r-full);
@@ -126,25 +182,43 @@ function completeEvaluation(value) {
   background: var(--amber-weak);
   color: var(--amber-strong);
 }
-.record-source,
-.record-summary dt {
+.record-source {
   color: var(--text-2);
   font-size: var(--fs-caption);
 }
-.record-summary {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+.record-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
 }
-.record-summary > div { display: grid; gap: 3px; }
-.record-reason { grid-column: 1 / -1; }
-.public-reason { white-space: pre-wrap; }
-.record-time {
-  min-width: 0;
-  padding: 7px 10px;
-  border-radius: var(--r-sm);
-  background: var(--surface-3);
+.record-table th,
+.record-table td {
+  padding: 8px 0;
+  text-align: left;
+  vertical-align: top;
+  line-height: 1.6;
+}
+.record-table tr + tr th,
+.record-table tr + tr td {
+  border-top: 1px solid var(--border);
+}
+.record-table th {
+  width: 104px;
+  padding-right: 12px;
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.record-table td {
+  color: var(--text-1);
   font-variant-numeric: tabular-nums;
+}
+.public-reason { white-space: pre-wrap; }
+.record-note {
+  color: var(--text-2);
+  font-size: var(--fs-caption);
+  line-height: 1.6;
 }
 .record-details { border-top: 1px solid var(--border); }
 .record-details > summary {
@@ -156,31 +230,55 @@ function completeEvaluation(value) {
 }
 .record-detail-content {
   display: grid;
-  gap: 10px;
+  gap: 12px;
   padding-top: 10px;
   color: var(--text-2);
 }
 .automatic-evaluation {
   display: grid;
   gap: 8px;
-  padding-top: 8px;
+  padding-top: 10px;
   border-top: 1px solid var(--border);
 }
-.automatic-evaluation ol {
-  display: grid;
-  gap: 10px;
-  margin: 0;
-  padding-inline-start: 22px;
+.automatic-evaluation h5 {
+  color: var(--text-1);
+  font-size: 14px;
 }
-.automatic-evaluation li {
-  min-width: 0;
-  padding: 8px 10px;
+.violation-table-wrap {
+  overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
   background: var(--surface);
 }
+.violation-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: var(--fs-caption);
+}
+.violation-table th {
+  padding: 8px 10px;
+  background: var(--surface-3);
+  color: var(--text-2);
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+}
+.violation-table td {
+  padding: 8px 10px;
+  border-top: 1px solid var(--border);
+  vertical-align: top;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.violation-table td:first-child { min-width: 190px; }
+.record-reservation {
+  display: block;
+  margin-top: 2px;
+  color: var(--text-3);
+}
 @media (max-width: 560px) {
-  .record-summary { grid-template-columns: minmax(0, 1fr); }
-  .record-reason { grid-column: auto; }
+  .record-table th { width: 88px; padding-right: 8px; white-space: normal; }
+  .restriction-record { padding: 12px; }
 }
 </style>

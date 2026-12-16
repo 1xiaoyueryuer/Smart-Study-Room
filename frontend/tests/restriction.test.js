@@ -113,8 +113,8 @@ test('actual automatic restriction template preserves all three server-ordered s
   const html = await renderRestriction(automatic())
   assert.match(html, /因累计违规暂停预约/)
   assert.match(html, /触发限制的违规记录/)
-  assert.match(html, /决定时间 2026-10-31 08:01:00/)
-  assert.match(html, /统计时间 2026-10-01 08:01:00 至 2026-10-31 08:01:00/)
+  assert.match(html, /决定时间<\/th><td[^>]*>2026-10-31 08:01:00/)
+  assert.match(html, /统计时间<\/th><td[^>]*>2026-10-01 08:01:00 至 2026-10-31 08:01:00/)
   assert.match(html, /累计 3 次有效违规，暂停预约 7 天/)
   assert.deepEqual([...html.matchAll(/违规 #(\d+)/g)].map(match => Number(match[1])), [303, 101, 202])
   for (const entry of sources()) {
@@ -151,7 +151,7 @@ test('manual and legacy null evaluations remain their real sources, while automa
 })
 test('later reads keep a historical evaluation window unchanged and show source revocation without dropping the consumed association',async()=>{
   const value=automatic({status:'released',released_at:'2026-11-01T10:00+08:00',release_reason:'工程模拟解除。'}),snapshot=structuredClone(value.automatic_evaluation),html=await renderRestriction(value)
-  assert.deepEqual(value.automatic_evaluation,snapshot);assert.match(html,/已解除/);assert.match(html,/违规 #202[^<]*已撤销/);assert.match(html,/解除时间 2026-11-01 10:00:00/);assert.match(html,/请重新预约/);assert.doesNotMatch(html,/解除。<[^>]*>。|资格已恢复/)
+  assert.deepEqual(value.automatic_evaluation,snapshot);assert.match(html,/已解除/);assert.match(html,/违规 #202[^<]*已撤销/);assert.match(html,/解除时间<\/th><td[^>]*>2026-11-01 10:00:00/);assert.match(html,/请重新预约/);assert.doesNotMatch(html,/解除。<[^>]*>。|资格已恢复/)
 })
 test('releasing the last old restriction can return a distinct automatic batch and still block booking',async()=>{
   let posts=0;const next=automatic(),page=await admin({releaseRestriction:async(id,body)=>{posts++;const released=record({status:'released',version:2,released_at:'2026-11-01T09:01+08:00',release_reason:body.reason,release_notification_id:901,release_notified_at:'2026-11-01T09:01+08:00'});page.setRows([released,next]);return{data:{operation_id:body.operation_id,restriction:released,effects:effects(),eligibility:eligibility([next])}}}})
