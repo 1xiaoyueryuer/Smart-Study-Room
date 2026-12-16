@@ -243,7 +243,7 @@ onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence
 .request-info .record-meta>div>span{color:var(--text-1);font-weight:600;font-size:14px;flex:0 0 auto}
 .request-info .record-meta b{font-weight:400;text-align:right;overflow-wrap:anywhere}
 .attachments{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr))}
-.review-form{display:grid;gap:16px;padding:14px;background:var(--surface-2);border-radius:var(--r-md)}
+.review-form{display:grid;gap:16px}
 .review-form h4{margin:0;font-size:15px;color:var(--text-1)}
 .review-form label{display:grid;gap:8px}
 .row-actions{display:flex;gap:10px;flex-wrap:wrap}
