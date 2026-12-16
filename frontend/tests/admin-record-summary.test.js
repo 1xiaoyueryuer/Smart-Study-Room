@@ -99,7 +99,7 @@ test('reservation summary rows use real reservation fields and keep usage record
   assert.match(source, /reservationStatuses\[record\.status\]/)
 })
 
-test('review summary rows show reviewer identity, rating, content, room and reservation', async () => {
+test('review summary rows show reviewer identity, rating, content and room without reservation or update time', async () => {
   const page = await loadScript('../src/components/ReviewRecord.vue', 'rows')
   const rows = JSON.parse(JSON.stringify(page.rows({
     id: 8,
@@ -112,16 +112,15 @@ test('review summary rows show reviewer identity, rating, content, room and rese
     subject: { id: 2, username: '202600001', real_name: '林晓雨', campus_id: '202600001' }
   })))
   const labels = rows.map(row => row.label)
-  assert.deepEqual(labels, ['姓名', '学号', '评分', '评价内容', '自习室', '关联预约', '更新时间'])
+  assert.deepEqual(labels, ['姓名', '学号', '评分', '评价内容', '自习室'])
   assert.equal(rows[0].value, '林晓雨')
   assert.equal(rows[1].value, '202600001')
   assert.equal(rows[2].value, '4 星')
   assert.equal(rows[3].value, '环境安静，座位舒适。')
   assert.equal(rows[3].wrap, true)
   assert.equal(rows[4].value, '静阅自习室')
-  assert.equal(rows[5].value, '预约 #70')
-  assert.equal(rows[6].value, '2026-12-16 18:00:00')
   const source = await readFile(new URL('../src/components/ReviewRecord.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /关联预约|更新时间|formatCampusDateTime/)
   assert.match(source, /:status="record\.hidden \? '已隐藏' : '公开'"/)
   assert.match(source, /:status-tone="record\.hidden \? 'warning' : 'success'"/)
 })
