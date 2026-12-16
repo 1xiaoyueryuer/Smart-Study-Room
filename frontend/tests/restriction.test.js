@@ -27,7 +27,7 @@ test('manual payload separates public/private facts, uses explicit campus offset
   assert.equal(offsetInstant('2026-11-02T10:00+08:00'),offsetInstant('2026-11-02T10:00:00.000000+08:00'))
 })
 test('administrator explicitly selects a disabled ordinary account and confirms a frozen minimal body without invented impact counts',async()=>{
-  let release;const page=await admin({confirmDialog:text=>{page.dialogs.push(text);return new Promise(done=>{release=done})}});assert.equal(page.form.value.user_id,null);assert.equal(page.userOptions.value.some(row=>row.value===1),false);page.form.value=form();const request=page.act('create');page.form.value.reason='后改不得污染';release();await request
+  let release;const page=await admin({confirmDialog:text=>{page.dialogs.push(text);return new Promise(done=>{release=done})}});assert.equal(page.form.value.user_id,null);assert.equal(page.userOptions.value.some(row=>row.value===1),false);assert.equal(page.userOptions.value.find(row=>row.value===10).label,'S10');page.form.value=form();const request=page.act('create');page.form.value.reason='后改不得污染';release();await request
   const body=page.calls.find(call=>call[0]==='create')[1];assert.equal(body.reason,'工程模拟公开限制。');assert.equal(body.ends_at,'2026-11-02T10:00+08:00');assert.equal('starts_at'in body,false)
   const summary=page.dialogs[0].children
   const visibleText=summary.filter(node=>node.type==='p').map(node=>node.children).join('\n')

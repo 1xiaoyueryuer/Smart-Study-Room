@@ -24,7 +24,7 @@ const busy=computed(()=>submitting.value||unknown.value||readPending.value||deta
 function closeDetail(){if(busy.value)return;selected.value=null;selectedDetails.value=null;detailMode.value='release';releaseForm.value=blank();actionError.value=''}
 function openCreate(){if(busy.value)return;actionError.value='';createOpen.value=true}
 function closeCreate(){if(busy.value)return;createOpen.value=false}
-const userOptions=computed(()=>[{value:null,label:'明确选择普通用户'},...users.value.filter(user=>['student','staff'].includes(user.role)).map(user=>({value:user.id,label:`#${user.id} ${user.real_name} / ${user.username} / ${user.campus_id||'校园编号未登记'}${user.status==='active'?'':'（已停用）'}`}))])
+const userOptions=computed(()=>[{value:null,label:'明确选择普通用户'},...users.value.filter(user=>['student','staff'].includes(user.role)).map(user=>({value:user.id,label:user.campus_id||user.username}))])
 const filterUserOptions=computed(()=>[{value:null,label:'全部账号记录（含历史余效）'},...users.value.map(user=>({value:user.id,label:`#${user.id} ${user.real_name} / ${user.username}${user.role==='admin'?'（管理员历史记录）':''}`}))])
 const copy=value=>JSON.parse(JSON.stringify(value));let alive=true,sequence=0
 async function loadUsers(){usersError.value='';try{const response=await listUsers();if(alive)users.value=response.data}catch(failure){if(alive)usersError.value=failure.message}}
