@@ -45,6 +45,14 @@ function completeEvaluation(value) {
     </header>
     <table class="record-table summary-table">
       <tbody>
+        <tr v-if="record.subject">
+          <th>姓名</th>
+          <td>{{ record.subject.real_name || record.subject.username || '未登记' }}</td>
+        </tr>
+        <tr v-if="record.subject">
+          <th>学号</th>
+          <td>{{ record.subject.campus_id || record.subject.username || '未登记' }}</td>
+        </tr>
         <tr class="record-reason">
           <th>限制原因</th>
           <td class="public-reason">{{ record.legacy_remaining_only ? '原限制原因未记录' : record.reason }}</td>

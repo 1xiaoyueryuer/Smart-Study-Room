@@ -170,4 +170,15 @@ test('restriction management exposes separate view and release actions with spac
   assert.match(source, /selected && detailMode==='release'/)
   assert.match(source, /<section v-if="selected" class="restriction-detail">[\s\S]*?<RestrictionRecord :record="selected" \/>[\s\S]*?<\/section>/)
   assert.match(source, /keepDraft:true,viewOnly:detailMode==='view'/)
+  assert.doesNotMatch(source, /账号#/)
+  assert.doesNotMatch(source, /记录版本\{\{record\.version\}\}/)
+  assert.match(source, /<RestrictionRecord :record="record" \/>/)
+})
+
+test('admin restriction table shows only name and student number from subject and omits them for owner views', async () => {
+  const html = await renderRestriction(record())
+  assert.match(html, /姓名<\/th><td>模拟教职工<\/td>/)
+  assert.match(html, /学号<\/th><td>S10<\/td>/)
+  const ownerHtml = await renderRestriction(record({ subject: undefined }))
+  assert.doesNotMatch(ownerHtml, /姓名|学号/)
 })
