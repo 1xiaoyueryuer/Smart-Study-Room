@@ -168,7 +168,7 @@ test('restriction management exposes separate view and release actions with spac
   assert.match(source, /\.record-actions\{[^}]*margin-top:16px/)
   assert.match(source, /choose\(record,\{viewOnly:true\}\)/)
   assert.match(source, /selected && detailMode==='release'/)
-  assert.match(source, /<section v-if="selected" class="restriction-detail">[\s\S]*?<RestrictionRecord :record="selected" :summary-only="detailMode==='release'" \/>[\s\S]*?<\/section>/)
+  assert.match(source, /<section v-if="selected && detailMode==='view'" class="restriction-detail">[\s\S]*?<RestrictionRecord :record="selected" \/>[\s\S]*?<\/section>/)
   assert.match(source, /keepDraft:true,viewOnly:detailMode==='view'/)
   assert.doesNotMatch(source, /账号#/)
   assert.doesNotMatch(source, /记录版本\{\{record\.version\}\}/)
@@ -193,7 +193,10 @@ test('restriction list summary keeps only the main fields while full details rem
   assert.match(full, /记录时间/)
   const management = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
   assert.match(management, /<RestrictionRecord :record="record" summary-only \/>/)
-  assert.match(management, /<RestrictionRecord :record="selected" :summary-only="detailMode==='release'" \/>/)
+  assert.match(management, /<RestrictionRecord :record="selected" \/>/)
+  const releaseForm = management.match(/<form v-if="selected && detailMode==='release'"[\s\S]*?<\/form>/)?.[0] || ''
+  for (const label of ['公开解除原因', '私有核实依据', '我已核实相关情况', '核对并仅解除此条']) assert.match(releaseForm, new RegExp(label))
+  assert.doesNotMatch(releaseForm, /RestrictionRecord|仅解除限制|其他限制仍保留/)
 })
 
 
