@@ -38,8 +38,7 @@ onMounted(refresh);onBeforeUnmount(pager.dispose)
 .appeals-panel{display:grid;gap:16px;min-width:0;overflow-wrap:anywhere}
 .record-box{border:1px solid var(--border);border-radius:var(--r-lg);padding:16px;display:grid;gap:12px;min-height:120px}
 .appeal-list{display:grid;gap:12px;padding:0;margin:0;list-style:none}
-.appeal-list li{display:grid;gap:4px;padding-bottom:10px;border-bottom:1px solid var(--hairline)}
-.appeal-list li:last-child{border-bottom:none;padding-bottom:0}
+.appeal-list li{display:grid;gap:4px;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--surface-2)}
 .appeal-list a{color:var(--primary);text-decoration:none;font-size:var(--fs-body-sm)}
 .appeal-list a:hover{text-decoration:underline}
 .appeal-list p{margin:0;color:var(--text-3);font-size:var(--fs-caption)}
