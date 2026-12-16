@@ -4,12 +4,10 @@ import { listAdminComplaints, getAdminComplaint, acceptComplaint, recordComplain
 import { registerEventViolation } from '../../api/violation'
 import { listUsers } from '../../api/admin'
 import { getRooms } from '../../api/room'
-import { complaintStatuses, verificationOutcomes, reservationStatuses, complaintDisplayType, complaintNumber, positiveId, verificationPayload, feedbackPayload, serviceProgressPayload } from '../../composables/complaintForm.js'
+import { complaintStatuses, verificationOutcomes, complaintDisplayType, complaintNumber, positiveId, verificationPayload, feedbackPayload, serviceProgressPayload, impactScopeText } from '../../composables/complaintForm.js'
 import { confirmDialog } from '../ui/feedback'
 import { useServiceTargetClock } from '../../composables/useServiceTargetClock.js'
 import ServiceTargetSummary from '../ServiceTargetSummary.vue'
-import ComplaintRecord from '../ComplaintRecord.vue'
-import UsageRecordSummary from '../UsageRecordSummary.vue'
 import SSelect from '../ui/SSelect.vue'
 import SInput from '../ui/SInput.vue'
 import SButton from '../ui/SButton.vue'
@@ -49,6 +47,7 @@ const copy=value=>JSON.parse(JSON.stringify(value))
 function timelineTime(value){const part=formatCampusDateTime(value).split(' ')[1];return part?part.slice(0,5):'—'}
 function timelineDate(value){const part=formatCampusDateTime(value).split(' ')[0];return part&&part!=='—'?part.slice(5):''}
 function adminEventType(event){return ({submitted:'本人提交',accepted:'受理与初步安排',verification:'核实',feedback:'正式反馈',service_progress:event.service_progress_stage==='handoff'?'维修渠道交接':'维修进度',withdrawn:'本人撤回',confirmed:'本人确认反馈',objected:'本人提出异议',auto_closed:'系统自动结案'})[event.type]||event.type}
+function locationText(record){const context=record?.context_snapshot;if(!context)return '未登记';const parts=[context.building,context.location,context.room_name].filter(Boolean);if(context.seat_no)parts.push('座位 '+context.seat_no);return parts.length?parts.join(' · '):'未登记'}
 function explicitInstant(value){
   const match=typeof value==='string'&&value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?([+-]\d{2}:\d{2})$/)
   if(!match)return null
@@ -164,13 +163,23 @@ defineExpose({loadList,openDetail})
           <section class="record-section request-info">
             <h4>诉求信息</h4>
             <div class="record-meta ruled">
-              <div><span>记录版本</span><b>{{ detail.version }}</b></div>
-              <div><span>投诉人</span><b>{{ detail.reporter?.real_name }} · {{ detail.reporter?.campus_id || detail.reporter?.username || '校园编号未登记' }}</b></div>
+              <div><span>诉求单号</span><b>{{ complaintNumber(detail.id) }}</b></div>
+              <div><span>诉求人</span><b>{{ detail.reporter?.real_name || detail.reporter?.username || '未提供' }} · {{ detail.reporter?.campus_id || detail.reporter?.username || '校园编号未登记' }}</b></div>
               <div><span>当前状态</span><b>{{ complaintStatuses[detail.status] || detail.status }}</b></div>
+              <div><span>提交时间</span><b>{{ formatCampusDateTime(detail.submitted_at) }}</b></div>
+              <div><span>关联位置</span><b>{{ locationText(detail) }}</b></div>
+              <div><span>诉求内容</span><b>{{ detail.description }}</b></div>
             </div>
           </section>
-          <ComplaintRecord :record="detail" :target-progress="targetClock.progress(detail)" compact management hide-progress hide-feedback hide-disclaimer />
-          <section v-if="detail.current_context?.reservation" class="current-context"><h5>当前关联预约</h5><p>读取时刻：{{ formatCampusDateTime(detail.current_context?.observed_at) }}。当前提示不代表事发时状态。</p><p>{{ detail.current_context.reservation.room_name }} / {{ detail.current_context.reservation.seat_no }} / {{ detail.current_context.reservation.date }} {{ detail.current_context.reservation.start_time }}—{{ detail.current_context.reservation.end_time }} · 当前{{ reservationStatuses[detail.current_context.reservation.status] || detail.current_context.reservation.status }}</p><p>签到截止：{{ formatCampusDateTime(detail.current_context.reservation.checkin_deadline) }}；是否已过：{{ detail.current_context.reservation.deadline_passed===true?'是':detail.current_context.reservation.deadline_passed===false?'否':'未提供' }}；原结束是否已过：{{ detail.current_context.reservation.scheduled_end_passed===true?'是':detail.current_context.reservation.scheduled_end_passed===false?'否':'未提供' }}</p><p>当前剩余资源合法：{{ detail.current_context.reservation.remaining_resource_legal===true?'是':detail.current_context.reservation.remaining_resource_legal===false?'否':'未提供' }}；{{ detail.current_context.reservation.closed_reasons?.join('；') }}</p><p>当前位置：{{ detail.current_context.reservation.building || '楼栋未登记' }} · {{ detail.current_context.reservation.floor || '楼层未登记' }} · {{ detail.current_context.reservation.location || '位置未登记' }}；剩余核对起点：{{ detail.current_context.reservation.remaining_start || '未提供' }}。当前开放：{{ detail.current_context.reservation.opening_windows?.length ? detail.current_context.reservation.opening_windows.map(window=>window.start+'—'+window.end).join('、') : '无开放窗口' }}。</p><UsageRecordSummary :record="detail.current_context.reservation.usage_record" /></section>
+          <section v-if="detail.service_kind==='facility_repair'" class="record-section request-info">
+            <h4>报修信息</h4>
+            <div class="record-meta ruled">
+              <div><span>故障类型</span><b>{{ detail.fault_type || '未填写' }}</b></div>
+              <div><span>影响范围</span><b>{{ impactScopeText(detail.impact_scope) }}</b></div>
+              <div><span>安全风险</span><b>{{ detail.safety_risk ? '存在' : '无' }}<template v-if="detail.unsafe_area"> · 区域暂不可安全使用</template></b></div>
+              <div><span>当前优先级</span><b>{{ detail.initial_priority ? (detail.initial_priority + '级') : '待定级' }}</b></div>
+            </div>
+          </section>
         </div>
         <div v-show="activeDetailTab==='progress'" class="detail-section progress-tab">
           <section class="detail-section">
