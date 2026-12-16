@@ -101,12 +101,7 @@ defineExpose({refresh:pager.refresh,open})
       <p v-if="loading">正在读取真实记录…</p>
       <div class="record-box">
         <template v-if="reservation">
-          <section v-for="item in items" :key="item.id" class="reservation-item">
-            <ReservationRecord :record="item" />
-            <div class="record-actions">
-              <SButton size="sm" @click="open(item.id)">查看预约详情</SButton>
-            </div>
-          </section>
+          <ReservationRecord v-for="item in items" :key="item.id" :record="item" />
         </template>
         <template v-else>
           <ViolationRecord v-for="item in items" :key="item.id" :record="item" />
@@ -136,5 +131,4 @@ defineExpose({refresh:pager.refresh,open})
 <style scoped>
 .admin-records,.admin-records .card{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere}
 .record-box{border:1px solid var(--border);border-radius:var(--r-lg);padding:18px;display:grid;gap:16px;min-height:120px}
-.record-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
 </style>

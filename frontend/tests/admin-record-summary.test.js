@@ -149,11 +149,12 @@ test('appeal summary rows show subject, linked violation, type, submitted time a
   assert.equal(page.statusTones.submitted, 'warning')
 })
 
-test('reservation, review and appeal admin pages all use the shared summary card and keep their detail actions', async () => {
+test('reservation admin page uses summary cards only while review and appeal keep their detail actions', async () => {
   const adminRecords = await readFile(new URL('../src/components/admin/AdminRecords.vue', import.meta.url), 'utf8')
-  assert.match(adminRecords, /<ReservationRecord :record="item" \/>/)
+  assert.match(adminRecords, /<ReservationRecord v-for="item in items" :key="item.id" :record="item" \/>/)
   assert.doesNotMatch(adminRecords, /<h4>预约#\{\{item\.id\}\}/)
-  assert.match(adminRecords, /查看预约详情/)
+  assert.doesNotMatch(adminRecords, /查看预约详情/)
+  assert.match(adminRecords, /async function open\(id\)/)
 
   const review = await readFile(new URL('../src/components/admin/ReviewManagement.vue', import.meta.url), 'utf8')
   assert.match(review, /<ReviewRecord :record="item" \/>/)
@@ -166,7 +167,7 @@ test('reservation, review and appeal admin pages all use the shared summary card
   assert.doesNotMatch(appeal, /class="appeal-list"/)
   assert.match(appeal, /查看原件和进度/)
 
-  for (const source of [adminRecords, review, appeal]) {
+  for (const source of [review, appeal]) {
     assert.match(source, /\.record-actions\{[^}]*margin-top:16px/)
   }
 })
