@@ -17,7 +17,7 @@ import SEmpty from '../ui/SEmpty.vue'
 import SDialog from '../ui/SDialog.vue'
 const props=defineProps({kind:{type:String,required:true}}),emit=defineEmits(['correct'])
 const reservation=props.kind==='reservation',baseFields=recordFields(props.kind,true),pager=createRecordPager(reservation?listAdminReservations:listAdminViolations,{initial:reservation?{record_type:'reservation'}:{}})
-const {items,filters,snapshot,snapshotQuery,loading,error}=pager,detail=ref(null),detailError=ref(''),selected=ref(null),detailLoading=ref(false),selectedViolation=ref(null);let alive=true,ticket=0
+const {items,filters,snapshot,snapshotQuery,loading,error}=pager,detail=ref(null),detailError=ref(''),selected=ref(null),detailLoading=ref(false);let alive=true,ticket=0
 const roomOptions = ref([])
 const seatOptions = ref([])
 const userOptions = ref([])
@@ -80,8 +80,6 @@ if (reservation) watch(() => filters.value.room_id, roomId => {
 
 async function open(id){const current=++ticket;selected.value=id;detailLoading.value=true;detailError.value='';detail.value=null;try{const {data}=await getAdminReservation(id);if(!alive||current!==ticket)return;if(data?.reservation?.id!==id)throw new Error('管理预约详情不完整');detail.value=data}catch(e){if(alive&&current===ticket)detailError.value=e.message}finally{if(alive&&current===ticket)detailLoading.value=false}}
 function closeDetail(){ticket++;selected.value=null;detail.value=null;detailError.value='';detailLoading.value=false}
-function openViolation(item){selectedViolation.value=item}
-function closeViolation(){selectedViolation.value=null}
 function startCorrection(){if(!detail.value?.can_correct)return;const id=selected.value;closeDetail();emit('correct',id)}
 onMounted(() => { void pager.refresh(); void loadFilterOptions() })
 onBeforeUnmount(()=>{alive=false;ticket++;pager.dispose()})
@@ -110,12 +108,7 @@ defineExpose({refresh:pager.refresh,open})
           </article>
         </template>
         <template v-else>
-          <section v-for="item in items" :key="item.id" class="violation-item">
-            <ViolationRecord :record="item" summary-only />
-            <div class="record-actions">
-              <SButton size="sm" @click="openViolation(item)">查看详情</SButton>
-            </div>
-          </section>
+          <ViolationRecord v-for="item in items" :key="item.id" :record="item" />
         </template>
         <SEmpty v-if="snapshot&&!items.length&&!loading&&!error" description="该次查询无记录"/>
         <p v-else-if="!snapshot&&!loading&&!error">尚未读取记录。</p>
@@ -137,12 +130,6 @@ defineExpose({refresh:pager.refresh,open})
         <SButton v-if="detail?.can_correct" variant="primary" @click="startCorrection">核实补签</SButton>
       </template>
     </SDialog>
-    <SDialog :model-value="!!selectedViolation" :title="selectedViolation?`违规记录 #${selectedViolation.id} 详情`:'违规记录详情'" width="720px" @update:model-value="value=>{if(!value)closeViolation()}">
-      <ViolationRecord v-if="selectedViolation" :record="selectedViolation" />
-      <template #footer>
-        <SButton @click="closeViolation">关闭</SButton>
-      </template>
-    </SDialog>
   </section>
 </template>
 <style scoped>
@@ -150,5 +137,4 @@ defineExpose({refresh:pager.refresh,open})
 .record-box{border:1px solid var(--border);border-radius:var(--r-lg);padding:18px;display:grid;gap:16px;min-height:120px}
 .record-item{display:grid;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--hairline)}
 .record-item:last-of-type{border-bottom:none;padding-bottom:0}
-.record-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
 </style>

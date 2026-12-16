@@ -2,8 +2,7 @@
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
 import { violationLabels } from '../composables/appealForm.js'
 defineProps({
-  record: { type: Object, required: true },
-  summaryOnly: Boolean
+  record: { type: Object, required: true }
 })
 const violationStatuses = { active: '有效', revoked: '已撤销' }
 const sourceLabels = { automatic: '系统登记', manual: '管理员核实登记' }
@@ -12,9 +11,6 @@ function typeLabel(value) {
 }
 function sourceLabel(value) {
   return sourceLabels[value] || value || '来源未记录'
-}
-function registrantText(record) {
-  return record.registrant_display_name || (record.source === 'automatic' ? '系统' : '未记录')
 }
 </script>
 <template>
@@ -56,34 +52,6 @@ function registrantText(record) {
         </tr>
       </tbody>
     </table>
-    <div v-if="!summaryOnly" class="record-details">
-      <table class="record-table detail-table">
-        <tbody>
-          <tr v-if="record.reservation_id">
-            <th>关联预约</th>
-            <td>预约 #{{ record.reservation_id }}</td>
-          </tr>
-          <tr>
-            <th>登记人</th>
-            <td>{{ registrantText(record) }}</td>
-          </tr>
-          <tr>
-            <th>通知时间</th>
-            <td>{{ record.notified_at ? formatCampusDateTime(record.notified_at) : '未记录' }}</td>
-          </tr>
-          <template v-if="record.revocation">
-            <tr>
-              <th>撤销时间</th>
-              <td>{{ formatCampusDateTime(record.revocation.revoked_at) }}<span v-if="record.revocation.revoker_display_name"> · {{ record.revocation.revoker_display_name }}</span></td>
-            </tr>
-            <tr>
-              <th>撤销原因</th>
-              <td class="public-reason">{{ record.revocation.reason }}</td>
-            </tr>
-          </template>
-        </tbody>
-      </table>
-    </div>
   </article>
 </template>
 <style scoped>
@@ -154,10 +122,6 @@ function registrantText(record) {
   font-variant-numeric: tabular-nums;
 }
 .public-reason { white-space: pre-wrap; }
-.record-details {
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
 @media (max-width: 560px) {
   .record-table th { width: 88px; padding-right: 8px; white-space: normal; }
   .violation-record { padding: 12px; }
