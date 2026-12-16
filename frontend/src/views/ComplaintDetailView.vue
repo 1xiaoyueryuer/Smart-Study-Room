@@ -199,8 +199,8 @@ onBeforeUnmount(()=>{alive=false;sequence++;scope++})
 </template>
 <style scoped>
 .complaint-detail { max-width: 1100px; }
-.complaint-detail > .card, .owner-actions { display: grid; justify-items: start; gap: 16px; min-width: 0; }
-.owner-actions { width: 100%; }
+.complaint-detail > .card { display: grid; gap: 16px; min-width: 0; }
+.owner-actions { display: grid; justify-items: start; gap: 16px; min-width: 0; width: 100%; }
 .owner-actions label { display: grid; gap: 8px; width: 100%; }
 .owner-visibility { display: grid; gap: 12px; min-width: 0; width: 100%; }
 .visibility-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
