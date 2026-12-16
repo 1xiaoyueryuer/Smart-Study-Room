@@ -157,3 +157,15 @@ test('releasing the last old restriction can return a distinct automatic batch a
   let posts=0;const next=automatic(),page=await admin({releaseRestriction:async(id,body)=>{posts++;const released=record({status:'released',version:2,released_at:'2026-11-01T09:01+08:00',release_reason:body.reason,release_notification_id:901,release_notified_at:'2026-11-01T09:01+08:00'});page.setRows([released,next]);return{data:{operation_id:body.operation_id,restriction:released,effects:effects(),eligibility:eligibility([next])}}}})
   await page.loadList();await page.choose(page.items.value[0]);page.releaseForm.value=form();await page.act('release');assert.equal(posts,1);assert.equal(page.receipt.value.restriction.status,'released');assert.equal(page.receipt.value.eligibility.can_book,false);assert.equal(page.receipt.value.eligibility.active_restrictions[0].id,92);assert.match(eligibilityText(page.receipt.value.eligibility),/仍有有效/);assert.match(page.dialogs[0].children.find(node=>node.type==='details').children.map(node=>node.children).join(' '),/可能立即开始新的预约限制/);const html=await renderRestriction(page.receipt.value.eligibility.active_restrictions[0]);assert.match(html,/违规 #303/)
 })
+
+
+test('restriction management exposes separate view and release actions with spacing below the record', async () => {
+  const source = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
+  assert.match(source, />查看详情</)
+  assert.match(source, />选择解除</)
+  assert.doesNotMatch(source, /查看管理详情\/选择解除/)
+  assert.match(source, /class="record-actions"/)
+  assert.match(source, /\.record-actions\{[^}]*margin-top:16px/)
+  assert.match(source, /choose\(record,\{viewOnly:true\}\)/)
+  assert.match(source, /selected && detailMode==='release'/)
+})
