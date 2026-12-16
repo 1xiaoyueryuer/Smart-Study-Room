@@ -6,6 +6,7 @@ import { getRoomSchedule, listUnavailability, listRoomSeats } from '../../api/ad
 import { operationReason } from './userForm.js'
 import SButton from '../ui/SButton.vue'
 import SInput from '../ui/SInput.vue'
+import RecordDateFilter from '../RecordDateFilter.vue'
 import SSelect from '../ui/SSelect.vue'
 import SBanner from '../ui/SBanner.vue'
 
@@ -38,6 +39,7 @@ async function loadAll() {
   } catch (failure) { if (alive && ticket === loadSequence) error.value = failureText(failure); return false }
   finally { if (alive && ticket === loadSequence) loading.value = false }
 }
+function chooseExceptionDate(value) { date.value = value; loadSelection() }
 function loadSelection() {
   const selected = mode.value === 'weekday' ? weekly.value.find(item => item.weekday === weekday.value) : exceptions.value.find(item => item.date === date.value)
   windows.value = (selected?.windows || []).map(window => ({ ...window }))
@@ -122,7 +124,7 @@ onMounted(async () => { await loadAll(); if (!error.value) loadSelection() })
       <form class="schedule-form" @submit.prevent="saveSchedule(false)">
         <label>安排类型<SSelect v-model="mode" :disabled="saving" :options="[{value:'weekday',label:'每周安排'},{value:'date',label:'日期例外'}]" @change="loadSelection" /></label>
         <label v-if="mode==='weekday'">ISO星期<SSelect v-model="weekday" :options="weekdays" :disabled="saving" @change="loadSelection" /></label>
-        <label v-else>例外日期<SInput v-model="date" type="date" required :disabled="saving" @change="loadSelection" /></label>
+        <RecordDateFilter v-else :model-value="date" label="例外日期" :disabled="saving" @update:model-value="chooseExceptionDate" />
         <p class="muted full-width">例外覆盖整天；空窗口即闭馆。</p>
         <div v-for="(window,index) in windows" :key="index" class="window-row full-width"><label>开始<SInput v-model="window.start" type="time" required :disabled="saving" /></label><label>结束（可填24:00）<SInput v-model="window.end" required maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]|24:00" placeholder="22:00或24:00" :disabled="saving" /></label><SButton size="sm" :disabled="saving" @click="windows.splice(index,1)">移除时段</SButton></div>
         <p v-if="!windows.length" class="muted full-width">保存后闭馆。</p>

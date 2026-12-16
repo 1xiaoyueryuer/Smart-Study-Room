@@ -144,7 +144,7 @@ defineExpose({loadList,openDetail})
       <div v-if="repairScope" class="level-tabs" role="tablist" aria-label="报修级别">
         <button v-for="level in [null,1,2,3,4,5]" :key="String(level)" type="button" :class="{active:filters.priority===level}" :aria-selected="filters.priority===level" @click="setLevel(level)">{{ level ? level+'级' : '全部' }}</button>
       </div>
-      <RecordFilters v-model="filters" :fields="fields" :disabled="busy||listLoading" @apply="loadList(false)"/>
+      <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="busy||listLoading" @apply="loadList(false)"/>
       <SBanner v-if="optionsError" type="warning" title="自习室和校园账号选项加载失败"><SButton size="sm" @click="loadOptions">重试加载选项</SButton></SBanner>
       <p v-if="appliedFilters" class="muted">{{ appliedSummary }}</p>
       <p v-if="listLoading" role="status">正在读取管理列表…</p><SBanner v-if="listError" type="error" :title="listError" /><p v-if="!loaded&&!listLoading&&!listError">尚未读取管理列表。</p><p v-if="loaded&&!listLoading&&!listError&&!items.length">当前条件暂无记录</p>
