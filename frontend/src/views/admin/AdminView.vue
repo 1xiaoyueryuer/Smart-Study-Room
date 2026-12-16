@@ -2,7 +2,6 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import {getOverview} from '../../api/stats'
-import { listAdminAppeals } from '../../api/appeal'
 import { formatCampusDateTime } from '../../composables/campusDateTime.js'
 import {validOverview} from '../../composables/statsForm.js'
 import AdminAudit from '../../components/admin/AdminAudit.vue'
@@ -58,7 +57,6 @@ function selectTab(key) {
   if(key==='restrictions') restrictionsMounted.value=true
   if(key==='creditRoster') creditRosterMounted.value=true
   if(key==='appeals') {
-    if (appealsMounted.value) void loadPendingAppeals()
     appealsMounted.value=true
   }
 }
@@ -96,9 +94,7 @@ async function openLinkedRecord() {
 }
 const roomStats = ref(null), userStats = ref(null)
 const overview = ref(null), overviewError = ref(''), overviewLoading = ref(false)
-const pendingAppeals = ref(null)
 let overviewRequest = 0
-let pendingAppealsRequest = 0
 async function loadOverview() {
   const request = ++overviewRequest
   overviewLoading.value = true
@@ -114,31 +110,12 @@ async function loadOverview() {
     if (request === overviewRequest) overviewLoading.value = false
   }
 }
-async function loadPendingAppeals() {
-  const request = ++pendingAppealsRequest
-  try {
-    const { data } = await listAdminAppeals({ status:'submitted', page:1, page_size:1 })
-    if (request !== pendingAppealsRequest) return
-    pendingAppeals.value = Number.isSafeInteger(data?.total) && data.total >= 0 ? data.total : null
-  } catch {
-    if (request === pendingAppealsRequest) pendingAppeals.value = null
-  }
-}
-function updatePendingAppeals(total) {
-  if (total === null) {
-    void loadPendingAppeals()
-    return
-  }
-  pendingAppealsRequest++
-  pendingAppeals.value = total
-}
 watch(() => [route.query.complaint_id, route.query.appeal_id], openLinkedRecord)
 onMounted(() => {
   if (!requestedId(route.query.complaint_id)) void loadOverview()
-  if (!requestedId(route.query.appeal_id)) void loadPendingAppeals()
   void openLinkedRecord()
 })
-onBeforeUnmount(() => { overviewRequest++; pendingAppealsRequest++ })
+onBeforeUnmount(() => { overviewRequest++ })
 </script>
 <template>
   <div v-reveal class="page-view">
@@ -165,7 +142,7 @@ onBeforeUnmount(() => { overviewRequest++; pendingAppealsRequest++ })
         <nav class="side-nav admin-nav" aria-label="管理功能分组">
           <template v-for="group in groups" :key="group.key">
             <div class="admin-nav-group-title">{{ group.label }}</div>
-            <button v-for="tab in group.items" :key="tab.key" class="side-nav-item" :class="{active:activeTab===tab.key}" @click="selectTab(tab.key)"><span class="side-nav-icon"><AppIcon :name="tab.icon" :size="17" /></span><span class="side-nav-label">{{ tab.label }}</span><span v-if="tab.key==='appeals' && pendingAppeals>0" class="pending-appeals" :aria-label="`${pendingAppeals} 条待审核`">{{ pendingAppeals }}</span></button>
+            <button v-for="tab in group.items" :key="tab.key" class="side-nav-item" :class="{active:activeTab===tab.key}" @click="selectTab(tab.key)"><span class="side-nav-icon"><AppIcon :name="tab.icon" :size="17" /></span><span class="side-nav-label">{{ tab.label }}</span></button>
           </template>
         </nav>
       </aside>
@@ -181,7 +158,7 @@ onBeforeUnmount(() => { overviewRequest++; pendingAppealsRequest++ })
         <ComplaintManagement v-if="complaintsMounted" v-show="activeTab==='complaints'" ref="complaints" @refreshed="loadOverview"/>
         <RestrictionManagement v-if="restrictionsMounted" v-show="activeTab==='restrictions'" ref="restrictions" />
         <CreditRoster v-if="creditRosterMounted" v-show="activeTab==='creditRoster'" />
-        <AppealManagement v-if="appealsMounted" v-show="activeTab==='appeals'" ref="appeals" @open-reservation="openAppealReservation" @open-complaint="openComplaint" @refreshed="updatePendingAppeals" @reviewed="loadPendingAppeals"/>
+        <AppealManagement v-if="appealsMounted" v-show="activeTab==='appeals'" ref="appeals" @open-reservation="openAppealReservation" @open-complaint="openComplaint"/>
       </div>
     </div>
   </div>
@@ -202,7 +179,7 @@ onBeforeUnmount(() => { overviewRequest++; pendingAppealsRequest++ })
 .admin-nav-group-title{padding:12px 12px 5px;font-size:11px;font-weight:600;letter-spacing:.08em;color:var(--text-4)}
 .admin-nav-group-title:first-of-type{padding-top:0}
 .admin-nav .side-nav-item{width:100%}
-.pending-appeals{margin-left:auto;padding:1px 7px;border-radius:999px;background:var(--primary-faint);color:var(--primary-active);font-size:var(--fs-caption)}
+
 .admin-content{min-width:0;display:flex;flex-direction:column;gap:18px}
 .correction-back{display:flex;justify-content:flex-end}
 @media(max-width:1000px){

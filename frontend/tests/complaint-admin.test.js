@@ -105,7 +105,7 @@ function adminShell({query={},getOverview=async()=>({data:{}}),listAdminAppeals=
     vue:{ref,onMounted(){}},'vue-router':{useRoute:()=>({query})},
     '../../api/stats':{getOverview},'../../api/appeal':{listAdminAppeals},
     '../../composables/statsForm.js':{validOverview:value=>Boolean(value.current)}
-  },'activeTab,complaintsMounted,selectTab,loadOverview,overview,overviewLoading,overviewError,openLinkedRecord,complaints,appeals,correctionOpen,openCorrection,openAppealReservation,records,loadPendingAppeals,pendingAppeals,updatePendingAppeals')
+  },'activeTab,complaintsMounted,selectTab,loadOverview,overview,overviewLoading,overviewError,openLinkedRecord,complaints,appeals,correctionOpen,openCorrection,openAppealReservation,records')
 }
 test('admin overview keeps the latest complaint counts and reports a failed refresh',async()=>{
   const requests=[]
@@ -150,20 +150,11 @@ test('a linked appeal reservation opens the record even if the correction panel 
   assert.equal(page.correctionOpen.value, false)
   assert.deepEqual(opened, [21])
 })
-test('admin appeal badge uses the latest successful worklist count and separately checks a filtered list', async () => {
-  const replies = []
-  const page = await adminShell({
-    listAdminAppeals: () => new Promise(resolve => replies.push(resolve))
-  })
-  const previous = page.loadPendingAppeals()
-  page.updatePendingAppeals(0)
-  replies[0]({ data: { total: 8 } })
-  await previous
-  assert.equal(page.pendingAppeals.value, 0)
-  page.updatePendingAppeals(null)
-  replies[1]({ data: { total: 3 } })
-  await tick()
-  assert.equal(page.pendingAppeals.value, 3)
+test('admin navigation no longer shows a pending appeal count badge', async () => {
+  const source = await readFile(new URL('../src/views/admin/AdminView.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /pendingAppeals/)
+  assert.doesNotMatch(source, /pending-appeals/)
+  assert.doesNotMatch(source, /条待审核/)
 })
 test('management API adapters keep real filter, version and operation UUID contracts and reminders use a separate owner endpoint',async()=>{
   const calls=[],context=vm.createContext({FormData}),module=new vm.SourceTextModule(await readFile(new URL('../src/api/complaint.js',import.meta.url),'utf8'),{context})
