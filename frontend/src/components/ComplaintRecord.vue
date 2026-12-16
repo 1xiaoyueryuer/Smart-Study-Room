@@ -10,7 +10,9 @@ const props = defineProps({
   targetProgress: { type: Object, default: null },
   compact: { type: Boolean, default: false },
   management: Boolean,
-  hideProgress: Boolean
+  hideProgress: Boolean,
+  hideFeedback: Boolean,
+  hideDisclaimer: Boolean
 })
 // 单行「问题：回答」的说明按字段行展示；多行说明保持正文段落
 const descriptionField = computed(() => parseDescriptionField(props.record?.description))
@@ -86,7 +88,7 @@ function eventLabel(event) {
       <p v-else-if="record.context_snapshot.seat_no" class="muted">座位 {{ record.context_snapshot.seat_no }}</p>
     </section>
 
-    <section v-if="record.current_feedback" class="record-section feedback-record">
+    <section v-if="!hideFeedback && record.current_feedback" class="record-section feedback-record">
       <h4>最新正式回复</h4>
       <p class="description"><b>处理结果：</b>{{ record.current_feedback.result }}</p>
       <p class="description"><b>回复说明：</b>{{ record.current_feedback.basis }}</p>
@@ -127,7 +129,7 @@ function eventLabel(event) {
       </ol>
     </section>
 
-    <p class="record-disclaimer">提交不代表已受理或解决；现场问题以实际核实结果为准。</p>
+    <p v-if="!hideDisclaimer" class="record-disclaimer">提交不代表已受理或解决；现场问题以实际核实结果为准。</p>
   </section>
 </template>
 
