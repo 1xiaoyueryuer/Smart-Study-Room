@@ -10,7 +10,8 @@ test('admin appeal detail keeps complaint-style original and progress tabs with 
   assert.match(source, />申诉原件</)
   assert.match(source, />审核进度</)
   assert.match(source, /function subjectText/)
-  assert.match(source, /return `\$\{name\} \/ \$\{campus\} · \$\{role\} · \$\{status\}`/)
+  assert.match(source, /return `\$\{name\} \/ \$\{campus\}`/)
+  assert.doesNotMatch(source.slice(source.indexOf('function subjectText'), source.indexOf('function timelineTime')), /role|status|学生|教职工|启用|停用/)
 
   const originalStart = source.indexOf('v-show="activeDetailTab===\'original\'"')
   const progressStart = source.indexOf('v-show="activeDetailTab===\'progress\'"')

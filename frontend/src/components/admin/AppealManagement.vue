@@ -29,9 +29,7 @@ const reviewForm=ref(blank()),reviewDialog=ref(null),reviewing=ref(false),readPe
 function subjectText(subject){
   const name=subject?.real_name||subject?.username||'未登记'
   const campus=subject?.campus_id||subject?.username||'未登记'
-  const role=subject?.role==='staff'?'教职工':subject?.role==='student'?'学生':'管理员'
-  const status=subject?.status==='active'?'启用':'停用'
-  return `${name} / ${campus} · ${role} · ${status}`
+  return `${name} / ${campus}`
 }
 function timelineTime(value){const part=formatCampusDateTime(value).split(' ')[1];return part?part.slice(0,5):'—'}
 function timelineDate(value){const part=formatCampusDateTime(value).split(' ')[0];return part&&part!=='—'?part.slice(5):''}
