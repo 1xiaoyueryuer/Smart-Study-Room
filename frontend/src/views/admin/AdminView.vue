@@ -11,6 +11,7 @@ import ReviewManagement from '../../components/admin/ReviewManagement.vue'
 import CheckinCorrection from '../../components/admin/CheckinCorrection.vue'
 import AppealManagement from '../../components/admin/AppealManagement.vue'
 import RestrictionManagement from '../../components/admin/RestrictionManagement.vue'
+import CreditRoster from '../../components/admin/CreditRoster.vue'
 import ComplaintManagement from '../../components/admin/ComplaintManagement.vue'
 import UserManagement from '../../components/admin/UserManagement.vue'
 import ResourceManagement from '../../components/admin/ResourceManagement.vue'
@@ -22,7 +23,7 @@ const reviews=ref(null),reviewsMounted=ref(false)
 const correctionMounted=ref(false),correctionOpen=ref(false)
 const records = ref(null)
 const activeTab = ref('rooms')
-const resources = ref(null), users = ref(null), complaints = ref(null), complaintsMounted = ref(false), restrictions = ref(null), restrictionsMounted = ref(false), appeals=ref(null), appealsMounted=ref(false)
+const resources = ref(null), users = ref(null), complaints = ref(null), complaintsMounted = ref(false), restrictions = ref(null), restrictionsMounted = ref(false), creditRosterMounted = ref(false), appeals=ref(null), appealsMounted=ref(false)
 const groups=[
   {key:'ops',label:'运营',items:[
     {key:'rooms',label:'自习室管理',icon:'building'},
@@ -36,6 +37,7 @@ const groups=[
   {key:'discipline',label:'纪律',items:[
     {key:'violations',label:'违规记录',icon:'warning'},
     {key:'restrictions',label:'预约限制',icon:'warning'},
+    {key:'creditRoster',label:'信誉名单',icon:'warning'},
     {key:'appeals',label:'申诉待办',icon:'ticket'}
   ]},
   {key:'compliance',label:'合规',items:[
@@ -54,6 +56,7 @@ function selectTab(key) {
     void loadOverview()
   }
   if(key==='restrictions') restrictionsMounted.value=true
+  if(key==='creditRoster') creditRosterMounted.value=true
   if(key==='appeals') {
     if (appealsMounted.value) void loadPendingAppeals()
     appealsMounted.value=true
@@ -177,6 +180,7 @@ onBeforeUnmount(() => { overviewRequest++; pendingAppealsRequest++ })
         <UserManagement ref="users" v-show="activeTab==='users'" @summary="userStats=$event" />
         <ComplaintManagement v-if="complaintsMounted" v-show="activeTab==='complaints'" ref="complaints" @refreshed="loadOverview"/>
         <RestrictionManagement v-if="restrictionsMounted" v-show="activeTab==='restrictions'" ref="restrictions" />
+        <CreditRoster v-if="creditRosterMounted" v-show="activeTab==='creditRoster'" />
         <AppealManagement v-if="appealsMounted" v-show="activeTab==='appeals'" ref="appeals" @open-reservation="openAppealReservation" @open-complaint="openComplaint" @refreshed="updatePendingAppeals" @reviewed="loadPendingAppeals"/>
       </div>
     </div>
