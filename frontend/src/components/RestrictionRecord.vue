@@ -3,7 +3,8 @@ import { formatCampusDateTime } from '../composables/campusDateTime.js'
 import { restrictionStatuses } from '../composables/restrictionForm.js'
 defineProps({
   record: { type: Object, required: true },
-  collapseDetails: Boolean
+  collapseDetails: Boolean,
+  summaryOnly: Boolean
 })
 const violationTypeLabels={abandon:'开始后主动放弃',no_show:'超时未签到',occupation_refusal:'核实拒不配合占座'}
 const restrictionSources = {
@@ -70,7 +71,7 @@ function completeEvaluation(value) {
         </tr>
       </tbody>
     </table>
-    <component :is="collapseDetails ? 'details' : 'div'" class="record-details">
+    <component v-if="!summaryOnly" :is="collapseDetails ? 'details' : 'div'" class="record-details">
       <summary v-if="collapseDetails">限制详情</summary>
       <div class="record-detail-content">
         <table class="record-table detail-table">

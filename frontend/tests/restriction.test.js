@@ -98,10 +98,10 @@ const sources=()=>[
   {id:202,type:'abandon',source:'automatic',status:'revoked',reservation_id:45,occurred_at:'2026-10-02T08:03+08:00',registered_at:'2026-10-03T08:03+08:00',reason:'工程模拟来源丙'},
 ]
 const automatic=(extra={})=>record({id:92,source:'automatic',creator_display_name:null,verification_source:'system_rolling_violations',automatic_evaluation:{evaluated_at:'2026-10-31T08:01+08:00',window_start:'2026-10-01T08:01+08:00',window_end:'2026-10-31T08:01+08:00',window_start_inclusive:true,window_end_inclusive:true,threshold:3,duration_hours:168,source_violations:sources()},...extra})
-async function renderRestriction(recordValue, collapseDetails = false){
-  const source=await readFile(new URL('../src/components/RestrictionRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),context=vm.createContext({defineProps:()=>({record:recordValue})}),scriptModule=new vm.SourceTextModule(descriptor.scriptSetup.content+'\nexport {restrictionStatuses,violationTypeLabels,restrictionSources,durationText,completeEvaluation,formatCampusDateTime}',{context})
+async function renderRestriction(recordValue, collapseDetails = false, summaryOnly = false){
+  const source=await readFile(new URL('../src/components/RestrictionRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),context=vm.createContext({defineProps:()=>({record:recordValue,summaryOnly})}),scriptModule=new vm.SourceTextModule(descriptor.scriptSetup.content+'\nexport {restrictionStatuses,violationTypeLabels,restrictionSources,durationText,completeEvaluation,formatCampusDateTime}',{context})
   await scriptModule.link(specifier=>{const values=specifier.endsWith('/campusDateTime.js')?{formatCampusDateTime}:{restrictionStatuses};return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await scriptModule.evaluate()
-  const compiled=compileTemplate({source:descriptor.template.content,filename:'RestrictionRecord.vue',id:'s20record',ssr:true,ssrCssVars:[]}),module=new vm.SourceTextModule(compiled.code,{context});await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return ssr.renderToString(vue.createSSRApp({props:['record','collapseDetails'],setup:()=>scriptModule.namespace,ssrRender:module.namespace.ssrRender},{record:recordValue,collapseDetails}))
+  const compiled=compileTemplate({source:descriptor.template.content,filename:'RestrictionRecord.vue',id:'s20record',ssr:true,ssrCssVars:[]}),module=new vm.SourceTextModule(compiled.code,{context});await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return ssr.renderToString(vue.createSSRApp({props:['record','collapseDetails','summaryOnly'],setup:()=>scriptModule.namespace,ssrRender:module.namespace.ssrRender},{record:recordValue,collapseDetails,summaryOnly}))
 }
 test('collapsible restrictions show the reason and both dates before the closed details', async () => {
   const html = await renderRestriction(automatic(), true)
@@ -172,7 +172,7 @@ test('restriction management exposes separate view and release actions with spac
   assert.match(source, /keepDraft:true,viewOnly:detailMode==='view'/)
   assert.doesNotMatch(source, /账号#/)
   assert.doesNotMatch(source, /记录版本\{\{record\.version\}\}/)
-  assert.match(source, /<RestrictionRecord :record="record" \/>/)
+  assert.match(source, /<RestrictionRecord :record="record" summary-only \/>/)
 })
 
 test('admin restriction table shows only name and student number from subject and omits them for owner views', async () => {
@@ -181,4 +181,17 @@ test('admin restriction table shows only name and student number from subject an
   assert.match(html, /学号<\/th><td>S10<\/td>/)
   const ownerHtml = await renderRestriction(record({ subject: undefined }))
   assert.doesNotMatch(ownerHtml, /姓名|学号/)
+})
+
+
+test('restriction list summary keeps only the main fields while full details remain in the detail dialog', async () => {
+  const summary = await renderRestriction(automatic(), false, true)
+  for (const label of ['姓名', '学号', '限制原因', '生效时间', '截止时间']) assert.match(summary, new RegExp(label))
+  assert.doesNotMatch(summary, /触发限制的违规记录|记录时间|预约调整时间|通知时间|违规 #303/)
+  const full = await renderRestriction(automatic())
+  assert.match(full, /触发限制的违规记录/)
+  assert.match(full, /记录时间/)
+  const management = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
+  assert.match(management, /<RestrictionRecord :record="record" summary-only \/>/)
+  assert.match(management, /<RestrictionRecord :record="selected" \/>/)
 })
