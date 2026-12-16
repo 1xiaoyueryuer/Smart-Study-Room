@@ -10,6 +10,7 @@ import {reservationStatuses} from '../../composables/complaintForm.js'
 import RecordFilters from '../RecordFilters.vue'
 import RecordPageControls from '../RecordPageControls.vue'
 import UsageRecordSummary from '../UsageRecordSummary.vue'
+import ReservationRecord from '../ReservationRecord.vue'
 import ViolationRecord from '../ViolationRecord.vue'
 import SButton from '../ui/SButton.vue'
 import SBanner from '../ui/SBanner.vue'
@@ -100,12 +101,12 @@ defineExpose({refresh:pager.refresh,open})
       <p v-if="loading">正在读取真实记录…</p>
       <div class="record-box">
         <template v-if="reservation">
-          <article v-for="item in items" :key="item.id" class="record-item">
-            <h4>预约#{{item.id}} · {{item.real_name||item.username}} / {{item.username}}</h4>
-            <p>{{item.res_date}} {{item.start_time}}—{{item.end_time}} · {{item.room_name}} / {{item.seat_no}} · {{reservationStatuses[item.status]||item.status}}</p>
-            <UsageRecordSummary :record="item.usage_record"/>
-            <SButton @click="open(item.id)">查看预约详情</SButton>
-          </article>
+          <section v-for="item in items" :key="item.id" class="reservation-item">
+            <ReservationRecord :record="item" />
+            <div class="record-actions">
+              <SButton size="sm" @click="open(item.id)">查看预约详情</SButton>
+            </div>
+          </section>
         </template>
         <template v-else>
           <ViolationRecord v-for="item in items" :key="item.id" :record="item" />
@@ -135,6 +136,5 @@ defineExpose({refresh:pager.refresh,open})
 <style scoped>
 .admin-records,.admin-records .card{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere}
 .record-box{border:1px solid var(--border);border-radius:var(--r-lg);padding:18px;display:grid;gap:16px;min-height:120px}
-.record-item{display:grid;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--hairline)}
-.record-item:last-of-type{border-bottom:none;padding-bottom:0}
+.record-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
 </style>

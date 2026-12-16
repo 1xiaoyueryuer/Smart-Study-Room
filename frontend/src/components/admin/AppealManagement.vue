@@ -7,6 +7,7 @@ import {validAppealDetail,violationLabels,appealStatuses,reviewIntent} from '../
 import AppealReviewConfirm from './AppealReviewConfirm.vue'
 import SInput from '../ui/SInput.vue'
 import AppealRecord from '../AppealRecord.vue'
+import AppealSummaryRecord from '../AppealSummaryRecord.vue'
 import SButton from '../ui/SButton.vue'
 import SSelect from '../ui/SSelect.vue'
 import SBanner from '../ui/SBanner.vue'
@@ -104,13 +105,14 @@ onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence
       <p v-if="loading" role="status">正在读取管理申诉列表…</p>
       <SBanner v-else-if="error" type="error" :title="error"><SButton @click="loadList">重试查询</SButton></SBanner>
       <div class="record-box">
-        <ul v-if="loaded&&items.length" class="appeal-list">
-          <li v-for="item in items" :key="item.id">
-            <p>申诉#{{item.id}} · 违规#{{item.violation_id}} · {{appealStatuses[item.status]||item.status}} · {{ formatCampusDateTime(item.submitted_at) }}</p>
-            <p v-if="item.subject">申诉人：#{{item.subject.id}} {{item.subject.real_name}} / {{item.subject.username}}</p>
-            <SButton size="sm" :disabled="reviewing||readPending" @click="openDetail(item.id)">查看原件和进度</SButton>
-          </li>
-        </ul>
+        <template v-if="loaded&&items.length">
+          <section v-for="item in items" :key="item.id" class="appeal-item">
+            <AppealSummaryRecord :record="item" />
+            <div class="record-actions">
+              <SButton size="sm" :disabled="reviewing||readPending" @click="openDetail(item.id)">查看原件和进度</SButton>
+            </div>
+          </section>
+        </template>
         <SEmpty v-else-if="loaded&&!error" description="当前条件暂无申诉"/>
         <p v-else-if="!loaded&&!loading&&!error">尚未读取管理申诉。</p>
       </div>
@@ -172,8 +174,5 @@ onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence
 .review-form label{display:grid;gap:8px}
 .management-context{display:grid;gap:12px;padding:14px;background:var(--surface-2);border-radius:var(--r-md)}
 .source-reason{white-space:pre-wrap}
-.appeal-list{display:grid;gap:12px;padding:0;margin:0;list-style:none}
-.appeal-list li{display:grid;gap:6px;padding-bottom:10px;border-bottom:1px solid var(--hairline)}
-.appeal-list li:last-child{border-bottom:none;padding-bottom:0}
-.appeal-list p{margin:0;color:var(--text-2);font-size:var(--fs-body-sm)}
+.record-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:16px}
 </style>
