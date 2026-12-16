@@ -205,3 +205,10 @@ test('restriction creation opens from the title row next to refresh', async () =
   assert.doesNotMatch(source, /<form class="card write-form"/)
   assert.match(source, /createOpen.value=false/)
 })
+
+test('restriction detail hides private-note placeholders when no note was recorded', async () => {
+  const source = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
+  assert.match(source, /v-if="selectedDetails\.verification_note"/)
+  assert.match(source, /v-if="selectedDetails\.release_verification_note"/)
+  assert.doesNotMatch(source, /原记录未留存/)
+})
