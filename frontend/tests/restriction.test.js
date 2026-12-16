@@ -168,4 +168,6 @@ test('restriction management exposes separate view and release actions with spac
   assert.match(source, /\.record-actions\{[^}]*margin-top:16px/)
   assert.match(source, /choose\(record,\{viewOnly:true\}\)/)
   assert.match(source, /selected && detailMode==='release'/)
+  assert.match(source, /<section v-if="selected" class="restriction-detail">[\s\S]*?<RestrictionRecord :record="selected" \/>[\s\S]*?<\/section>/)
+  assert.match(source, /keepDraft:true,viewOnly:detailMode==='view'/)
 })
