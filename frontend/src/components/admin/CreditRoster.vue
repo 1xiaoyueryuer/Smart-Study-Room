@@ -61,7 +61,6 @@ defineExpose({ load })
         <h3>信誉名单</h3>
         <SButton size="sm" :loading="loading" :disabled="loading" @click="load">刷新</SButton>
       </div>
-      <p class="muted roster-policy">按 BR-15 规则：满分 100 分，每条有效违规扣 10 分；首条满 15 天恢复；15 天内出现第二条有效违规立即暂停新预约 15 天；90 分为预警。</p>
       <SBanner v-if="error" type="error" :title="error">
         <span v-if="data">以下为上次成功读取的名单，本次结果尚未更新。</span>
       </SBanner>
@@ -74,7 +73,6 @@ defineExpose({ load })
         </div>
         <SInput v-model="keyword" class="roster-search" placeholder="按学号/工号或姓名筛选" aria-label="筛选信誉名单" :disabled="!data" />
       </div>
-      <p v-if="data" class="muted" role="status">数据时间：{{ formatCampusDateTime(data.server_now) }} · 限制名单仅列出 BR-15 自动限制生效中的学生；预警名单为当前信誉分正好 90 分的学生。</p>
       <p v-if="loading && !data" role="status" class="muted">正在读取信誉名单…</p>
       <div v-else-if="data" class="table-wrap">
         <div class="table-scroll" tabindex="0" aria-label="信誉名单，可左右滑动">
@@ -116,7 +114,6 @@ defineExpose({ load })
 
 <style scoped>
 .credit-roster .card-title-row { margin-bottom: 8px; }
-.roster-policy { margin: 0 0 12px; }
 .roster-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
 .roster-tabs { display: flex; gap: 4px; padding: 3px; background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; }
 .roster-tabs button { border: 0; background: transparent; color: var(--text-3); border-radius: 7px; padding: 7px 14px; font: inherit; font-size: 12px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }

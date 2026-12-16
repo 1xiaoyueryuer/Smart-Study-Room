@@ -90,9 +90,12 @@ test('credit roster tabs stay separate and keyword matches campus id, username o
 
 test('admin navigation mounts credit roster under discipline and component loads validated data', async () => {
   const admin = await readFile(new URL('../src/views/admin/AdminView.vue', import.meta.url), 'utf8')
+  const componentSource = await readFile(new URL('../src/components/admin/CreditRoster.vue', import.meta.url), 'utf8')
   assert.match(admin, /label:'纪律'[\s\S]*key:'creditRoster',label:'信誉名单'/)
   assert.match(admin, /<CreditRoster v-if="creditRosterMounted"/)
   assert.match(admin, /if\(key==='creditRoster'\) creditRosterMounted\.value=true/)
+  assert.doesNotMatch(componentSource, /按 BR-15 规则/)
+  assert.doesNotMatch(componentSource, /数据时间：/)
 
   const calls = [], value = sample()
   const { page, mounted } = await component({ getCreditRoster: async () => { calls.push('get'); return { data: value } } })
