@@ -2,15 +2,12 @@
 import { formatCampusDateTime } from '../../composables/campusDateTime.js'
 import {onBeforeUnmount,onMounted,ref} from 'vue'
 import {listAdminAppeals,getAdminAppeal,getAppealAttachment} from '../../api/appeal'
-import { complaintNumber } from '../../composables/complaintForm.js'
-import { eligibilityText } from '../../composables/restrictionForm.js'
 import {validAppealDetail,violationLabels,appealStatuses,reviewIntent} from '../../composables/appealForm.js'
 import AppealReviewConfirm from './AppealReviewConfirm.vue'
 import SInput from '../ui/SInput.vue'
 import AppealRecord from '../AppealRecord.vue'
 import ProtectedAttachment from '../ProtectedAttachment.vue'
 import AppealRecalculationSummary from '../AppealRecalculationSummary.vue'
-import RestrictionRecord from '../RestrictionRecord.vue'
 import AppealSummaryRecord from '../AppealSummaryRecord.vue'
 import SButton from '../ui/SButton.vue'
 import SSelect from '../ui/SSelect.vue'
@@ -100,12 +97,6 @@ function closeDetail(){
   }
   detailSequence++;selectedId.value=null;detail.value=null;detailError.value='';detailLoading.value=false;reviewError.value='';receipt.value=null
 }
-function openSource(kind,id,eventId){
-  if(reviewing.value||readPending.value)return
-  closeDetail()
-  if(kind==='reservation')emit('open-reservation',id)
-  else emit('open-complaint',id,eventId)
-}
 onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence++;detailSequence++});defineExpose({loadList,openDetail})
 </script>
 <template>
@@ -192,30 +183,6 @@ onMounted(loadList);onBeforeUnmount(()=>{drafts.clear();alive=false;listSequence
                 <div><span>审核人</span><b>{{ detail.review.reviewer_display_name || '未提供' }}</b></div>
                 <div><span>违规处理</span><b>{{ ({ revoked: '这条违规已撤销', already_revoked: '这条违规此前已撤销', unchanged: '这条违规的状态保持原样' })[detail.review.violation_action] || detail.review.violation_action }}</b></div>
               </div>
-            </section>
-            <section class="record-section request-info">
-              <h4>管理核查来源（当前）</h4>
-              <template v-if="detail.management_context?.violation">
-                <div class="record-meta ruled">
-                  <div><span>当前违规</span><b>违规 #{{ detail.management_context.violation.id }} · {{ violationLabels[detail.management_context.violation.type] || detail.management_context.violation.type }} · {{ detail.management_context.violation.source === 'manual' ? '管理员核实后登记' : detail.management_context.violation.source === 'automatic' ? '系统自动事件' : detail.management_context.violation.source }} · 当前{{ detail.management_context.violation.status === 'active' ? '有效' : detail.management_context.violation.status === 'revoked' ? '已撤销' : detail.management_context.violation.status }}</b></div>
-                  <div><span>主体账号</span><b>#{{ detail.management_context.violation.user_id }}</b></div>
-                  <div><span>发生时间</span><b>{{ formatCampusDateTime(detail.management_context.violation.occurred_at) }}</b></div>
-                  <div><span>登记时间</span><b>{{ formatCampusDateTime(detail.management_context.violation.registered_at) }}</b></div>
-                  <div><span>公开事实依据</span><b class="source-reason">{{ detail.management_context.violation.reason }}</b></div>
-                  <div v-if="detail.management_context.violation.registrant_id"><span>登记人账号</span><b>#{{ detail.management_context.violation.registrant_id }}</b></div>
-                </div>
-                <div class="row-actions">
-                  <SButton v-if="detail.management_context.violation.reservation_id" size="sm" :disabled="reviewing||readPending" @click="openSource('reservation',detail.management_context.violation.reservation_id)">查看预约 #{{ detail.management_context.violation.reservation_id }}</SButton>
-                  <SButton v-if="detail.management_context.source_complaint_id" size="sm" :disabled="reviewing||readPending" @click="openSource('complaint',detail.management_context.source_complaint_id)">查看工单 {{ complaintNumber(detail.management_context.source_complaint_id) }}</SButton>
-                  <SButton v-if="detail.management_context.source_complaint_id && detail.management_context.violation.source_event_id" size="sm" :disabled="reviewing||readPending" @click="openSource('complaint',detail.management_context.source_complaint_id,detail.management_context.violation.source_event_id)">查看核实记录</SButton>
-                </div>
-              </template>
-              <p v-else>管理来源未返回，请刷新。</p>
-            </section>
-            <section v-if="detail.current_eligibility" class="record-section request-info">
-              <h4>当前能否预约</h4>
-              <p>{{ detail.current_eligibility.can_book ? '可以预约新座位。' : eligibilityText(detail.current_eligibility) }}</p>
-              <RestrictionRecord v-for="item in detail.current_eligibility.active_restrictions" :key="item.id" :record="item" summary-only />
             </section>
             <section v-if="detail.review?.automatic_recalculations?.length" class="record-section request-info">
               <h4>预约限制调整详情</h4>
