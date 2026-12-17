@@ -23,7 +23,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 /** 局域网接入、在线设备与共享看板必须使用独立真实测试库；预约写入仍走 BookingService。 */
 @EnabledIfEnvironmentVariable(named="STUDYROOM_INTEGRATION",matches="true")
-@SpringBootTest(properties={"spring.datasource.url=${STUDYROOM_TEST_DB_URL:jdbc:postgresql://127.0.0.1:5433/studyroom_java_test}","studyroom.seed=false","studyroom.scheduler-enabled=false","server.address=127.0.0.1","server.ssl.enabled=false"})
+@SpringBootTest(properties={"spring.datasource.url=${STUDYROOM_TEST_DB_URL:jdbc:postgresql://127.0.0.1:5433/studyroom_java_test}","studyroom.seed=false","studyroom.scheduler-enabled=false","server.address=127.0.0.1","server.ssl.enabled=false","studyroom.mobile-url="})
 class LanIntegrationTest {
     @Autowired Store db;
     @Autowired LanService lan;

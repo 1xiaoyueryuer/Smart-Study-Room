@@ -48,4 +48,7 @@ studyroom:
   jwt-secret: ${STUDYROOM_JWT_SECRET}
   seed: ${STUDYROOM_SEED:true}
   scheduler-enabled: ${STUDYROOM_SCHEDULER_ENABLED:true}
+  # 可选：管理端“主机接入地址/二维码”指向独立的手机端地址（例如 https://192.168.43.111:8443）。
+  # 未配置时继续使用当前服务自身的局域网地址。
+  mobile-url: ${STUDYROOM_MOBILE_URL:}
   zone: Asia/Shanghai

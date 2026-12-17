@@ -41,11 +41,16 @@ public class LanService {
     private final String bindAddress;
     private final int port;
     private final boolean secure;
+    private final String configuredMobileUrl;
     private final ConcurrentHashMap<String,Presence> presences=new ConcurrentHashMap<>();
     public LanService(Store db,OpeningScheduleService opening,BookingPolicy policy,java.time.Clock clock,
             @Value("${server.address:}") String bindAddress,@Value("${server.port:8080}") int port,
-            @Value("${server.ssl.enabled:false}") boolean sslEnabled) {
+            @Value("${server.ssl.enabled:false}") boolean sslEnabled,
+            @Value("${studyroom.mobile-url:}") String mobileUrl) {
         this.db=db;this.opening=opening;this.policy=policy;this.clock=clock;this.bindAddress=bindAddress;this.port=port;this.secure=sslEnabled;
+        String normalized=mobileUrl==null?"":mobileUrl.trim();
+        this.configuredMobileUrl=normalized.startsWith("http://")||normalized.startsWith("https://")?normalized:"";
+        if(!normalized.isEmpty()&&this.configuredMobileUrl.isEmpty()) log.warn("studyroom.mobile-url 必须是 http:// 或 https:// 绝对地址，已回退当前服务地址");
     }
     /** 已认证请求刷新在线设备；令牌只以摘要形式留在内存，最长保留90秒。 */
     public void touch(String token,String remoteAddress,String userAgent,Map<String,Object> user) {
@@ -103,6 +108,9 @@ public class LanService {
         server.put("bind_address",bind.isEmpty()?"0.0.0.0":bind);
         server.put("port",port);
         server.put("secure",secure);
+        String primary=mobileUrl(links);
+        server.put("mobile_secure",primary!=null&&primary.startsWith("https://"));
+        server.put("mobile_configured",!configuredMobileUrl.isEmpty());
         server.put("lan_available",lanBind&&!links.isEmpty());
         server.put("campus_zone",BookingPolicy.CAMPUS_ZONE.getId());
         var client=new LinkedHashMap<String,Object>();
@@ -116,15 +124,25 @@ public class LanService {
             var item=new LinkedHashMap<String,Object>();
             item.put("name",link.name());item.put("address",link.address());item.put("url",link.url());return item;
         }).toList());
-        result.put("primary_url",links.isEmpty()?null:links.get(0).url());
+        result.put("primary_url",primary);
+        result.put("mobile_url",configuredMobileUrl.isEmpty()?null:configuredMobileUrl);
         result.put("presence_ttl_seconds",PRESENCE_TTL_SECONDS);
         result.put("server_now",now());
-        result.put("hint",hint(lanBind,links));
+        result.put("hint",hint(lanBind,links,primary));
         return result;
     }
-    private String hint(boolean lanBind,List<LanNetwork.Link> links) {
+    /** 二维码与管理页显示的接入地址优先使用显式配置的手机端 URL；未配置时回退当前服务自身地址。 */
+    private String mobileUrl(List<LanNetwork.Link> links) {
+        if(!configuredMobileUrl.isEmpty()) return configuredMobileUrl;
+        return links.isEmpty()?null:links.get(0).url();
+    }
+    private String hint(boolean lanBind,List<LanNetwork.Link> links,String primary) {
         if(!lanBind) return "当前仅监听本机回环地址。请在本机 .local/application-local.properties 增加 server.address=0.0.0.0 并重启服务，其他设备才能通过局域网访问。";
-        if(links.isEmpty()) return "监听已允许局域网访问，但未检测到可用的局域网地址，请确认主机已连接同一 Wi-Fi 或网线。";
+        if(links.isEmpty()&&configuredMobileUrl.isEmpty()) return "监听已允许局域网访问，但未检测到可用的局域网地址，请确认主机已连接同一 Wi-Fi 或网线。";
+        if(!configuredMobileUrl.isEmpty()) {
+            if(primary!=null&&primary.startsWith("https://")) return "局域网访问已开启；二维码与主机接入地址指向手机端 HTTPS："+primary+"。手机首次使用需信任本地 CA，摄像头扫码才能使用；也可上传座位码图片。";
+            return "局域网访问已开启；二维码与主机接入地址指向配置的手机端地址："+primary+"。手机摄像头需要 HTTPS。";
+        }
         if(secure) return "当前已开启 HTTPS。手机首次使用需在手机上信任本地 CA，摄像头扫码才能使用；也可上传座位码图片。";
         return "同一局域网内的其他设备打开接入地址即可登录同一套系统；所有设备读取同一份座位与预约数据。手机摄像头需要 HTTPS，当前为 HTTP，可上传座位码图片或按文档开启 HTTPS。";
     }
@@ -173,8 +191,9 @@ public class LanService {
     }
     public byte[] qrPng() {
         var links=LanNetwork.links(bindAddress,port,secure?"https":"http");
-        Api.require(!links.isEmpty(),409,"当前服务未监听局域网地址，请设置 server.address=0.0.0.0 后重启");
-        return QrImages.png(links.get(0).url(),512);
+        String url=mobileUrl(links);
+        Api.require(url!=null,409,"当前服务未监听局域网地址，请设置 server.address=0.0.0.0 后重启");
+        return QrImages.png(url,512);
     }
     @EventListener(ApplicationReadyEvent.class)
     public void announce() {
@@ -186,6 +205,7 @@ public class LanService {
         }
         if(links.isEmpty()) { log.warn("局域网监听已开启（{}:{}），但未检测到可用的局域网地址",bind.isEmpty()?"0.0.0.0":bind,port); return; }
         for(var link:links) log.info("局域网接入：{}  [{}]",link.url(),link.name());
+        if(!configuredMobileUrl.isEmpty()&&(links.isEmpty()||!links.get(0).url().equals(configuredMobileUrl))) log.info("手机端扫码地址：{}",configuredMobileUrl);
     }
     private void prune(long now) {
         presences.entrySet().removeIf(entry->now-entry.getValue().lastSeen()>PRESENCE_TTL_SECONDS*1000L);
