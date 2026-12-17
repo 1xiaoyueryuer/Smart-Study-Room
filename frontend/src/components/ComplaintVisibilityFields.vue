@@ -20,7 +20,8 @@ const props = defineProps({
   category: String,
   status: { type: String, default: 'submitted' },
   disabled: Boolean,
-  confirmLabel: { type: String, required: true }
+  confirmLabel: { type: String, required: true },
+  hideLegend: Boolean
 })
 const emit = defineEmits(['update:visibility', 'update:summary', 'update:details', 'update:selectedPhotoIds', 'update:previewOpen', 'confirm'])
 const summaryLength = computed(() => Array.from(props.summary.trim()).length)
@@ -32,7 +33,7 @@ const previewPhotoIds = computed(() => props.photos.length
 
 <template>
   <fieldset class="visibility-fields">
-    <legend>可见范围</legend>
+    <legend v-if="!hideLegend">可见范围</legend>
     <div class="visibility-options">
       <SButton v-for="(label, value) in visibilityLabels" :key="value" :variant="visibility === value ? 'primary' : 'secondary'"
         :aria-pressed="visibility === value" :disabled="disabled" @click="emit('update:visibility', value)">{{ label }}</SButton>

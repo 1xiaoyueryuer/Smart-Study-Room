@@ -7,17 +7,17 @@ import {listAdminReservations,getAdminReservation} from '../../api/reservation'
 import {listAdminViolations} from '../../api/violation'
 import {createRecordPager,recordFields} from '../../composables/recordPage.js'
 import {reservationStatuses} from '../../composables/complaintForm.js'
-import {violationLabels} from '../../composables/appealForm.js'
 import RecordFilters from '../RecordFilters.vue'
 import RecordPageControls from '../RecordPageControls.vue'
 import UsageRecordSummary from '../UsageRecordSummary.vue'
+import ReservationRecord from '../ReservationRecord.vue'
+import ViolationRecord from '../ViolationRecord.vue'
 import SButton from '../ui/SButton.vue'
 import SBanner from '../ui/SBanner.vue'
 import SEmpty from '../ui/SEmpty.vue'
 import SDialog from '../ui/SDialog.vue'
 const props=defineProps({kind:{type:String,required:true}}),emit=defineEmits(['correct'])
 const reservation=props.kind==='reservation',baseFields=recordFields(props.kind,true),pager=createRecordPager(reservation?listAdminReservations:listAdminViolations,{initial:reservation?{record_type:'reservation'}:{}})
-const violationStatuses={active:'有效',revoked:'已撤销'}
 const {items,filters,snapshot,snapshotQuery,loading,error}=pager,detail=ref(null),detailError=ref(''),selected=ref(null),detailLoading=ref(false);let alive=true,ticket=0
 const roomOptions = ref([])
 const seatOptions = ref([])
@@ -90,7 +90,7 @@ defineExpose({refresh:pager.refresh,open})
   <section class="admin-records">
     <section class="card">
       <div class="card-title-row"><h3>{{reservation?'预约与使用记录':'违规记录'}}</h3><SButton size="sm" :loading="loading" @click="pager.refresh()">刷新</SButton></div>
-      <RecordFilters v-model="filters" :fields="fields" :disabled="loading" @apply="pager.apply"/>
+      <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="loading" @apply="pager.apply"/>
       <SBanner v-if="optionErrors.rooms || optionErrors.users" type="warning" :title="[optionErrors.rooms, optionErrors.users].filter(Boolean).join('，')">
         <SButton size="sm" @click="loadFilterOptions">重试加载选项</SButton>
       </SBanner>
@@ -100,21 +100,12 @@ defineExpose({refresh:pager.refresh,open})
       <SBanner v-if="error" type="error" :title="error"/>
       <p v-if="loading">正在读取真实记录…</p>
       <div class="record-box">
-        <article v-for="item in items" :key="item.id">
-          <template v-if="reservation">
-            <h4>预约#{{item.id}} · {{item.real_name||item.username}} / {{item.username}}</h4>
-            <p>{{item.res_date}} {{item.start_time}}—{{item.end_time}} · {{item.room_name}} / {{item.seat_no}} · {{reservationStatuses[item.status]||item.status}}</p>
-            <UsageRecordSummary :record="item.usage_record"/>
-            <SButton @click="open(item.id)">查看预约详情</SButton>
-          </template>
-          <template v-else>
-            <h4>违规#{{item.id}} · {{violationLabels[item.type]||item.type}} · {{violationStatuses[item.status]||item.status}}</h4>
-            <p>主体#{{item.subject?.id}} {{item.subject?.real_name||item.subject?.username}} / {{item.subject?.username}} / {{item.subject?.campus_id||'校园编号未登记'}}</p>
-            <p>发生：{{ formatCampusDateTime(item.occurred_at) }}；登记：{{ formatCampusDateTime(item.registered_at) }}</p>
-            <p class="content">{{item.reason}}</p>
-            <p v-if="item.revocation">撤销：{{item.revocation.reason}} · {{ formatCampusDateTime(item.revocation.revoked_at) }}</p>
-          </template>
-        </article>
+        <template v-if="reservation">
+          <ReservationRecord v-for="item in items" :key="item.id" :record="item" />
+        </template>
+        <template v-else>
+          <ViolationRecord v-for="item in items" :key="item.id" :record="item" />
+        </template>
         <SEmpty v-if="snapshot&&!items.length&&!loading&&!error" description="该次查询无记录"/>
         <p v-else-if="!snapshot&&!loading&&!error">尚未读取记录。</p>
       </div>
@@ -140,7 +131,4 @@ defineExpose({refresh:pager.refresh,open})
 <style scoped>
 .admin-records,.admin-records .card{display:grid;gap:18px;min-width:0;overflow-wrap:anywhere}
 .record-box{border:1px solid var(--border);border-radius:var(--r-lg);padding:18px;display:grid;gap:16px;min-height:120px}
-.admin-records article{display:grid;gap:14px;padding-bottom:16px;border-bottom:1px solid var(--hairline)}
-.admin-records article:last-of-type{border-bottom:none;padding-bottom:0}
-.content{white-space:pre-wrap}
 </style>

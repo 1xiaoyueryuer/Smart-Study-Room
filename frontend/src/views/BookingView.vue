@@ -642,7 +642,7 @@ onMounted(async () => {
     <header class="view-heading" data-page-title>
       <h1>座位预约</h1>
     </header>
-    <BookingRestrictionNotice v-if="restricted" :records="activeRestrictions" :checked-at="eligibilityCheckedAt" />
+    <BookingRestrictionNotice v-if="restricted" class="booking-restriction-notice" :records="activeRestrictions" :checked-at="eligibilityCheckedAt" />
 
     <section v-if="policy" class="booking-top">
       <div class="picker-row">
@@ -897,6 +897,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.booking-restriction-notice { margin-bottom: 16px; }
 .booking-disabled-reason { margin: 5px 0 0; font-size: var(--fs-caption); color: var(--text-2); }
 /* 背景层是 z-index:0 的定位元素，正文块同样进入定位层以绘制在其上 */
 .view-heading,

@@ -27,7 +27,7 @@ test('manual payload separates public/private facts, uses explicit campus offset
   assert.equal(offsetInstant('2026-11-02T10:00+08:00'),offsetInstant('2026-11-02T10:00:00.000000+08:00'))
 })
 test('administrator explicitly selects a disabled ordinary account and confirms a frozen minimal body without invented impact counts',async()=>{
-  let release;const page=await admin({confirmDialog:text=>{page.dialogs.push(text);return new Promise(done=>{release=done})}});assert.equal(page.form.value.user_id,null);assert.equal(page.userOptions.value.some(row=>row.value===1),false);page.form.value=form();const request=page.act('create');page.form.value.reason='后改不得污染';release();await request
+  let release;const page=await admin({confirmDialog:text=>{page.dialogs.push(text);return new Promise(done=>{release=done})}});assert.equal(page.form.value.user_id,null);assert.equal(page.userOptions.value.some(row=>row.value===1),false);assert.equal(page.userOptions.value.find(row=>row.value===10).label,'S10');page.form.value=form();const request=page.act('create');page.form.value.reason='后改不得污染';release();await request
   const body=page.calls.find(call=>call[0]==='create')[1];assert.equal(body.reason,'工程模拟公开限制。');assert.equal(body.ends_at,'2026-11-02T10:00+08:00');assert.equal('starts_at'in body,false)
   const summary=page.dialogs[0].children
   const visibleText=summary.filter(node=>node.type==='p').map(node=>node.children).join('\n')
@@ -98,10 +98,10 @@ const sources=()=>[
   {id:202,type:'abandon',source:'automatic',status:'revoked',reservation_id:45,occurred_at:'2026-10-02T08:03+08:00',registered_at:'2026-10-03T08:03+08:00',reason:'工程模拟来源丙'},
 ]
 const automatic=(extra={})=>record({id:92,source:'automatic',creator_display_name:null,verification_source:'system_rolling_violations',automatic_evaluation:{evaluated_at:'2026-10-31T08:01+08:00',window_start:'2026-10-01T08:01+08:00',window_end:'2026-10-31T08:01+08:00',window_start_inclusive:true,window_end_inclusive:true,threshold:3,duration_hours:168,source_violations:sources()},...extra})
-async function renderRestriction(recordValue, collapseDetails = false){
-  const source=await readFile(new URL('../src/components/RestrictionRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),context=vm.createContext({defineProps:()=>({record:recordValue})}),scriptModule=new vm.SourceTextModule(descriptor.scriptSetup.content+'\nexport {restrictionStatuses,violationTypeLabels,restrictionSources,durationText,completeEvaluation,formatCampusDateTime}',{context})
+async function renderRestriction(recordValue, collapseDetails = false, summaryOnly = false){
+  const source=await readFile(new URL('../src/components/RestrictionRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),context=vm.createContext({defineProps:()=>({record:recordValue,summaryOnly})}),scriptModule=new vm.SourceTextModule(descriptor.scriptSetup.content+'\nexport {restrictionStatuses,violationTypeLabels,restrictionSources,durationText,completeEvaluation,formatCampusDateTime}',{context})
   await scriptModule.link(specifier=>{const values=specifier.endsWith('/campusDateTime.js')?{formatCampusDateTime}:{restrictionStatuses};return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await scriptModule.evaluate()
-  const compiled=compileTemplate({source:descriptor.template.content,filename:'RestrictionRecord.vue',id:'s20record',ssr:true,ssrCssVars:[]}),module=new vm.SourceTextModule(compiled.code,{context});await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return ssr.renderToString(vue.createSSRApp({props:['record','collapseDetails'],setup:()=>scriptModule.namespace,ssrRender:module.namespace.ssrRender},{record:recordValue,collapseDetails}))
+  const compiled=compileTemplate({source:descriptor.template.content,filename:'RestrictionRecord.vue',id:'s20record',ssr:true,ssrCssVars:[]}),module=new vm.SourceTextModule(compiled.code,{context});await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return ssr.renderToString(vue.createSSRApp({props:['record','collapseDetails','summaryOnly'],setup:()=>scriptModule.namespace,ssrRender:module.namespace.ssrRender},{record:recordValue,collapseDetails,summaryOnly}))
 }
 test('collapsible restrictions show the reason and both dates before the closed details', async () => {
   const html = await renderRestriction(automatic(), true)
@@ -113,8 +113,8 @@ test('actual automatic restriction template preserves all three server-ordered s
   const html = await renderRestriction(automatic())
   assert.match(html, /因累计违规暂停预约/)
   assert.match(html, /触发限制的违规记录/)
-  assert.match(html, /决定时间 2026-10-31 08:01:00/)
-  assert.match(html, /统计时间 2026-10-01 08:01:00 至 2026-10-31 08:01:00/)
+  assert.match(html, /决定时间<\/th><td[^>]*>2026-10-31 08:01:00/)
+  assert.match(html, /统计时间<\/th><td[^>]*>2026-10-01 08:01:00 至 2026-10-31 08:01:00/)
   assert.match(html, /累计 3 次有效违规，暂停预约 7 天/)
   assert.deepEqual([...html.matchAll(/违规 #(\d+)/g)].map(match => Number(match[1])), [303, 101, 202])
   for (const entry of sources()) {
@@ -151,9 +151,67 @@ test('manual and legacy null evaluations remain their real sources, while automa
 })
 test('later reads keep a historical evaluation window unchanged and show source revocation without dropping the consumed association',async()=>{
   const value=automatic({status:'released',released_at:'2026-11-01T10:00+08:00',release_reason:'工程模拟解除。'}),snapshot=structuredClone(value.automatic_evaluation),html=await renderRestriction(value)
-  assert.deepEqual(value.automatic_evaluation,snapshot);assert.match(html,/已解除/);assert.match(html,/违规 #202[^<]*已撤销/);assert.match(html,/解除时间 2026-11-01 10:00:00/);assert.match(html,/请重新预约/);assert.doesNotMatch(html,/解除。<[^>]*>。|资格已恢复/)
+  assert.deepEqual(value.automatic_evaluation,snapshot);assert.match(html,/已解除/);assert.match(html,/违规 #202[^<]*已撤销/);assert.match(html,/解除时间<\/th><td[^>]*>2026-11-01 10:00:00/);assert.match(html,/请重新预约/);assert.doesNotMatch(html,/解除。<[^>]*>。|资格已恢复/)
 })
 test('releasing the last old restriction can return a distinct automatic batch and still block booking',async()=>{
   let posts=0;const next=automatic(),page=await admin({releaseRestriction:async(id,body)=>{posts++;const released=record({status:'released',version:2,released_at:'2026-11-01T09:01+08:00',release_reason:body.reason,release_notification_id:901,release_notified_at:'2026-11-01T09:01+08:00'});page.setRows([released,next]);return{data:{operation_id:body.operation_id,restriction:released,effects:effects(),eligibility:eligibility([next])}}}})
   await page.loadList();await page.choose(page.items.value[0]);page.releaseForm.value=form();await page.act('release');assert.equal(posts,1);assert.equal(page.receipt.value.restriction.status,'released');assert.equal(page.receipt.value.eligibility.can_book,false);assert.equal(page.receipt.value.eligibility.active_restrictions[0].id,92);assert.match(eligibilityText(page.receipt.value.eligibility),/仍有有效/);assert.match(page.dialogs[0].children.find(node=>node.type==='details').children.map(node=>node.children).join(' '),/可能立即开始新的预约限制/);const html=await renderRestriction(page.receipt.value.eligibility.active_restrictions[0]);assert.match(html,/违规 #303/)
+})
+
+
+test('restriction management exposes separate view and release actions with spacing below the record', async () => {
+  const source = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
+  assert.match(source, />查看详情</)
+  assert.match(source, />选择解除</)
+  assert.doesNotMatch(source, /查看管理详情\/选择解除/)
+  assert.match(source, /class="record-actions"/)
+  assert.match(source, /\.record-actions\{[^}]*margin-top:16px/)
+  assert.match(source, /choose\(record,\{viewOnly:true\}\)/)
+  assert.match(source, /selected && detailMode==='release'/)
+  assert.match(source, /<section v-if="selected && detailMode==='view'" class="restriction-detail">[\s\S]*?<RestrictionRecord :record="selected" \/>[\s\S]*?<\/section>/)
+  assert.match(source, /keepDraft:true,viewOnly:detailMode==='view'/)
+  assert.doesNotMatch(source, /账号#/)
+  assert.doesNotMatch(source, /记录版本\{\{record\.version\}\}/)
+  assert.match(source, /<RestrictionRecord :record="record" summary-only \/>/)
+})
+
+test('admin restriction table shows only name and student number from subject and omits them for owner views', async () => {
+  const html = await renderRestriction(record())
+  assert.match(html, /姓名<\/th><td>模拟教职工<\/td>/)
+  assert.match(html, /学号<\/th><td>S10<\/td>/)
+  const ownerHtml = await renderRestriction(record({ subject: undefined }))
+  assert.doesNotMatch(ownerHtml, /姓名|学号/)
+})
+
+
+test('restriction list summary keeps only the main fields while full details remain in the detail dialog', async () => {
+  const summary = await renderRestriction(automatic(), false, true)
+  for (const label of ['姓名', '学号', '限制原因', '生效时间', '截止时间']) assert.match(summary, new RegExp(label))
+  assert.doesNotMatch(summary, /触发限制的违规记录|记录时间|预约调整时间|通知时间|违规 #303/)
+  const full = await renderRestriction(automatic())
+  assert.match(full, /触发限制的违规记录/)
+  assert.match(full, /记录时间/)
+  const management = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
+  assert.match(management, /<RestrictionRecord :record="record" summary-only \/>/)
+  assert.match(management, /<RestrictionRecord :record="selected" \/>/)
+  const releaseForm = management.match(/<form v-if="selected && detailMode==='release'"[\s\S]*?<\/form>/)?.[0] || ''
+  for (const label of ['公开解除原因', '私有核实依据', '我已核实相关情况', '核对并仅解除此条']) assert.match(releaseForm, new RegExp(label))
+  assert.doesNotMatch(releaseForm, /RestrictionRecord|仅解除限制|其他限制仍保留/)
+})
+
+
+test('restriction creation opens from the title row next to refresh', async () => {
+  const source = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
+  assert.match(source, /class="title-actions"/)
+  assert.match(source, /@click="openCreate">新增限制</)
+  assert.match(source, /<SDialog :model-value="createOpen" title="新增预约限制"/)
+  assert.doesNotMatch(source, /<form class="card write-form"/)
+  assert.match(source, /createOpen.value=false/)
+})
+
+test('restriction detail hides private-note placeholders when no note was recorded', async () => {
+  const source = await readFile(new URL('../src/components/admin/RestrictionManagement.vue', import.meta.url), 'utf8')
+  assert.match(source, /v-if="selectedDetails\.verification_note"/)
+  assert.match(source, /v-if="selectedDetails\.release_verification_note"/)
+  assert.doesNotMatch(source, /原记录未留存/)
 })

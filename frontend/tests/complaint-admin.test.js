@@ -7,7 +7,7 @@ import { ref, computed, createSSRApp } from 'vue'
 import * as vue from 'vue'
 import * as ssr from 'vue/server-renderer'
 import { compileTemplate, parse } from '@vue/compiler-sfc'
-import { complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,positiveId,verificationPayload,feedbackPayload,serviceProgressPayload } from '../src/composables/complaintForm.js'
+import { complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,positiveId,verificationPayload,feedbackPayload,serviceProgressPayload,impactScopeText } from '../src/composables/complaintForm.js'
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 const base=()=>({id:88,type:'occupation',status:'submitted',version:1,operation_id:'create-id',reporter:{id:9,real_name:'模拟投诉人',username:'reporter',campus_id:'DEMO9'},handler:null,accepted_at:null,description:'工程模拟：被占情况',submitted_at:'2026-10-30T08:00+08:00',reservation_id:5,room_id:1,context_snapshot:{room_name:'模拟提交空间',seat_no:'A1',reservation_id:5,date:'2026-10-29',start_time:'08:00',end_time:'10:00',status_at_submission:'completed'},current_context:{observed_at:'2026-10-30T09:00+08:00',reservation:null,room:null},attachment_count:0,attachments:[],events:[],admin_events:[]})
 const verification=(overrides={})=>({outcome:'cooperated',occurred_at:'2026-10-29T08:30',public_note:'工程模拟：已记录配合情况',private_note:'工程模拟：核实事实，不代表真人现场检查',subject_user_id:null,identity_confirmed:false,identity_basis:'',facts_confirmed:true,valid_reservation_confirmed:true,...overrides})
@@ -15,7 +15,7 @@ async function script(file,mocks,exports,extra={}){const source=(await readFile(
 async function management(overrides={}){
   const calls=[],cleanup=[];let state=base(),uuid=0
   const api={listAdminComplaints:async query=>{calls.push(['list',query]);return{data:{items:[state],total:1,page:query.page,page_size:query.page_size,server_now:'2026-10-30T09:00+08:00'}}},getAdminComplaint:async id=>{calls.push(['detail',id]);return{data:structuredClone(state)}},acceptComplaint:async(id,body)=>{calls.push(['accept',id,body]);state={...state,status:'processing',version:2,handler:{id:1,display_name:'模拟首受理人'},accepted_at:'2026-10-30T09:00+08:00',initial_arrangement:body.initial_arrangement||null,admin_events:[...state.admin_events,{id:10,type:'accepted',initial_arrangement:body.initial_arrangement||null,public_note:'工程模拟已受理'}]};return{data:{operation_id:body.operation_id,event_id:10,replayed:false,complaint:structuredClone(state)}}},recordComplaintVerification:async(id,body)=>{calls.push(['verification',id,body]);state={...state,version:state.version+1,admin_events:[...state.admin_events,{id:11,type:'verification',actor_display_name:'模拟追加管理员',outcome:body.outcome,private_note:body.private_note}]};return{data:{operation_id:body.operation_id,event_id:11,replayed:false,complaint:structuredClone(state)}}},feedbackComplaint:async()=>({}),recordComplaintServiceProgress:async(id,body)=>{calls.push(['service_progress',id,body]);state={...state,version:state.version+1,admin_events:[...state.admin_events,{id:12,type:'service_progress',service_progress_stage:body.stage,maintenance_channel:body.maintenance_channel,handoff_at:body.handed_off_at,public_note:body.public_note}]};return{data:{operation_id:body.operation_id,event_id:12,replayed:false,complaint:structuredClone(state)}}},...overrides}
-  const page=await script('../src/components/admin/ComplaintManagement.vue',{vue:{ref,computed,onMounted(){},onBeforeUnmount:fn=>cleanup.push(fn)},'../../api/violation':{registerEventViolation:overrides.registerEventViolation||(async()=>({}))},'../../api/complaint':api,'../../api/admin':{listUsers:async()=>({data:[{id:9,username:'reporter',real_name:'模拟投诉人',status:'active'},{id:10,username:'subject',real_name:'模拟待核账号',status:'disabled'}]})},'../../api/room':{getRooms:async()=>({data:[]})},'../../composables/complaintForm.js':{complaintTypes,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,positiveId,verificationPayload,feedbackPayload,serviceProgressPayload},'../ui/feedback':{confirmDialog:overrides.confirmDialog|| (async()=>{})}},'filters,appliedFilters,items,loaded,listError,selectedId,detail,detailError,form,submitting,unknown,readPending,pending,busy,actionError,writeNotice,loadOptions,loadList,openDetail,refreshDetail,changeOutcome,changeSubject,act,retryUnknown,subjectOptions,outcomeOptions,feedbackForm,violationReasons,actViolation,triageForm,repairProgressForm,complaintDisplayType,complaintNumber',{crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`}})
+  const page=await script('../src/components/admin/ComplaintManagement.vue',{vue:{ref,computed,onMounted(){},onBeforeUnmount:fn=>cleanup.push(fn)},'../../api/violation':{registerEventViolation:overrides.registerEventViolation||(async()=>({}))},'../../api/complaint':api,'../../api/admin':{listUsers:async()=>({data:[{id:9,username:'reporter',real_name:'模拟投诉人',status:'active'},{id:10,username:'subject',real_name:'模拟待核账号',status:'disabled'}]})},'../../api/room':{getRooms:async()=>({data:[]})},'../../composables/complaintForm.js':{complaintTypes,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,positiveId,verificationPayload,feedbackPayload,serviceProgressPayload,impactScopeText},'../ui/feedback':{confirmDialog:overrides.confirmDialog|| (async()=>{})}},'filters,appliedFilters,items,loaded,listError,selectedId,detail,detailError,form,submitting,unknown,readPending,pending,busy,actionError,writeNotice,loadOptions,loadList,openDetail,refreshDetail,changeOutcome,changeSubject,act,retryUnknown,subjectOptions,outcomeOptions,feedbackForm,violationReasons,actViolation,triageForm,repairProgressForm,complaintDisplayType,complaintNumber',{crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`}})
   return{...page,calls,cleanup,setState(value){state=value}}
 }
 test('verification guards distinguish facts and reservation rights, known identity and unrelated service without forcing occupancy',()=>{
@@ -105,7 +105,7 @@ function adminShell({query={},getOverview=async()=>({data:{}}),listAdminAppeals=
     vue:{ref,onMounted(){}},'vue-router':{useRoute:()=>({query})},
     '../../api/stats':{getOverview},'../../api/appeal':{listAdminAppeals},
     '../../composables/statsForm.js':{validOverview:value=>Boolean(value.current)}
-  },'activeTab,complaintsMounted,selectTab,loadOverview,overview,overviewLoading,overviewError,openLinkedRecord,complaints,appeals,correctionOpen,openCorrection,openAppealReservation,records,loadPendingAppeals,pendingAppeals,updatePendingAppeals')
+  },'activeTab,complaintsMounted,selectTab,loadOverview,overview,overviewLoading,overviewError,openLinkedRecord,complaints,appeals,correctionOpen,openCorrection,openAppealReservation,records')
 }
 test('admin overview keeps the latest complaint counts and reports a failed refresh',async()=>{
   const requests=[]
@@ -150,20 +150,11 @@ test('a linked appeal reservation opens the record even if the correction panel 
   assert.equal(page.correctionOpen.value, false)
   assert.deepEqual(opened, [21])
 })
-test('admin appeal badge uses the latest successful worklist count and separately checks a filtered list', async () => {
-  const replies = []
-  const page = await adminShell({
-    listAdminAppeals: () => new Promise(resolve => replies.push(resolve))
-  })
-  const previous = page.loadPendingAppeals()
-  page.updatePendingAppeals(0)
-  replies[0]({ data: { total: 8 } })
-  await previous
-  assert.equal(page.pendingAppeals.value, 0)
-  page.updatePendingAppeals(null)
-  replies[1]({ data: { total: 3 } })
-  await tick()
-  assert.equal(page.pendingAppeals.value, 3)
+test('admin navigation no longer shows a pending appeal count badge', async () => {
+  const source = await readFile(new URL('../src/views/admin/AdminView.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(source, /pendingAppeals/)
+  assert.doesNotMatch(source, /pending-appeals/)
+  assert.doesNotMatch(source, /条待审核/)
 })
 test('management API adapters keep real filter, version and operation UUID contracts and reminders use a separate owner endpoint',async()=>{
   const calls=[],context=vm.createContext({FormData}),module=new vm.SourceTextModule(await readFile(new URL('../src/api/complaint.js',import.meta.url),'utf8'),{context})

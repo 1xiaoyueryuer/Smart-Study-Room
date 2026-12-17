@@ -207,7 +207,7 @@ onMounted(async()=>{await refreshAll();const target=reviewReservationParam(route
           <h3>预约与使用记录</h3>
           <SButton size="sm" :disabled="loading||busyId!==null" @click="refreshAll">刷新</SButton>
         </div>
-        <RecordFilters v-model="filters" :fields="fields" :disabled="loading||busyId!==null" @apply="pager.apply" />
+        <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="loading||busyId!==null" @apply="pager.apply" />
 
         <p v-if="loading" role="status">正在更新预约…</p>
         <SBanner v-if="error" type="error" :title="error"><SButton size="sm" :disabled="loading || busyId !== null" @click="refreshAll">重新加载预约</SButton></SBanner>

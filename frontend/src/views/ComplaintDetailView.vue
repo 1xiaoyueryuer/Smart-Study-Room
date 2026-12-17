@@ -164,8 +164,14 @@ onBeforeUnmount(()=>{alive=false;sequence++;scope++})
       <ComplaintRecord v-if="record && !loading" :record="record" :target-progress="targetClock.progress(record)" compact />
       <section v-if="record && !loading" class="owner-visibility" aria-label="可见范围">
         <div class="visibility-heading">
-          <div><h3>可见范围</h3><p class="muted">{{ visibilityLabels[currentVisibility] }}</p></div>
-          <SButton v-if="!visibilityDraft && record.status !== 'withdrawn'" size="sm" :disabled="busy || !!error" @click="editVisibility">修改可见范围</SButton>
+          <div><h3>可见范围</h3><p class="muted">{{ visibilityLabels[visibilityDraft ? visibilityDraft.visibility : currentVisibility] }}</p></div>
+          <div class="visibility-actions">
+            <template v-if="visibilityDraft && record.status !== 'withdrawn'">
+              <SButton type="button" variant="primary" :loading="submitting" :disabled="busy || !!error" @click="saveVisibility()">{{ visibilityDraft.visibility === 'campus' ? '预览并保存' : '保存' }}</SButton>
+              <SButton type="button" :disabled="busy" @click="cancelVisibility">取消</SButton>
+            </template>
+            <SButton v-else-if="!visibilityDraft && record.status !== 'withdrawn'" size="sm" :disabled="busy || !!error" @click="editVisibility">修改可见范围</SButton>
+          </div>
         </div>
         <ComplaintCampusCard v-if="!visibilityDraft && currentVisibility === 'campus' && record.public_summary"
           :key="`published:${record.version}`" :room-name="publicationRoom" :category="publicationCategory" :status="record.status"
@@ -176,11 +182,7 @@ onBeforeUnmount(()=>{alive=false;sequence++;scope++})
           <ComplaintVisibilityFields v-model:visibility="visibilityDraft.visibility" v-model:summary="visibilityDraft.summary"
             v-model:details="visibilityDraft.details" v-model:selected-photo-ids="visibilityDraft.photoIds"
             v-model:preview-open="visibilityPreview" :room-name="publicationRoom" :category="publicationCategory" :status="record.status" :photos="record.attachments"
-            :disabled="busy || !!error" confirm-label="确认公开并保存" @confirm="confirmVisibility" />
-          <div class="row-actions">
-            <SButton type="submit" variant="primary" :loading="submitting" :disabled="busy || !!error">{{ visibilityDraft.visibility === 'campus' ? '预览并保存' : '保存' }}</SButton>
-            <SButton :disabled="busy" @click="cancelVisibility">取消</SButton>
-          </div>
+            :disabled="busy || !!error" confirm-label="确认公开并保存" hide-legend @confirm="confirmVisibility" />
         </form>
       </section>
       <section v-if="record && !loading && !error && actions.length" class="owner-actions">
@@ -199,10 +201,11 @@ onBeforeUnmount(()=>{alive=false;sequence++;scope++})
 </template>
 <style scoped>
 .complaint-detail { max-width: 1100px; }
-.complaint-detail > .card, .owner-actions { display: grid; justify-items: start; gap: 16px; min-width: 0; }
-.owner-actions { width: 100%; }
+.complaint-detail > .card { display: grid; gap: 16px; min-width: 0; }
+.owner-actions { display: grid; justify-items: start; gap: 16px; min-width: 0; width: 100%; }
 .owner-actions label { display: grid; gap: 8px; width: 100%; }
 .owner-visibility { display: grid; gap: 12px; min-width: 0; width: 100%; }
 .visibility-heading { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; }
 .visibility-heading p { margin: 4px 0 0; }
+.visibility-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 </style>

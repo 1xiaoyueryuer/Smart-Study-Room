@@ -96,3 +96,19 @@ test('manual GET recovery refreshes list once; a list refresh failure preserves 
  await tick();await p.open(8);const previous=p.items.value;p.draft.value.reply='reply';p.prepare('reply');const before=listReads;await p.confirm();assert.equal(p.readPending.value,true);assert.equal(listReads,before);assert.equal(p.posts.length,1)
  detailBroken=false;listBroken=true;await p.open(8,true);assert.equal(p.readPending.value,false);assert.equal(listReads,before+1);assert.equal(p.items.value,previous);assert.match(p.listError.value,/list unavailable/);assert.equal(p.detail.value.version,2);assert.ok(p.receipt.value);assert.equal(p.posts.length,1);await p.confirm();assert.equal(p.posts.length,1)
 })
+
+test('management review detail shows reviewer as name/student id and omits redundant metadata and disabled hide form', async () => {
+ const page = await script('../src/components/admin/ReviewManagement.vue', {
+  '../../api/review': { listAdminReviews(){}, getAdminReview(){}, replyReview(){}, hideReview(){} }
+ }, 'reviewerText')
+ assert.equal(page.reviewerText({ subject: { real_name: '陈子航', username: '202600002', campus_id: '202600002' } }), '陈子航 / 202600002')
+ assert.equal(page.reviewerText({ subject: { username: 'staff01', campus_id: 'S0001' } }), 'staff01 / S0001')
+ const source = await readFile(new URL('../src/components/admin/ReviewManagement.vue', import.meta.url), 'utf8')
+ assert.match(source, /<th>评价人<\/th><td>\{\{ reviewerText\(detail\) \}\}<\/td>/)
+ assert.match(source, /class="review-error"/)
+ assert.doesNotMatch(source, /管理员不可改评分或原文|版本\{\{detail\.version\}\}|本人预约|detail\.subject\.username\}\} \/ \{\{detail\.subject\.campus_id/)
+ assert.match(source, /<tr v-if="detail\.hidden"><th>隐藏理由<\/th>/)
+ assert.match(source, /<tr v-if="detail\.admin_reply"><th>管理回复<\/th>/)
+ assert.match(source, /<div v-if="!detail\.hidden" class="review-operation">/)
+ assert.doesNotMatch(source, /隐藏理由<\/label>[\s\S]{0,400}:disabled="[^"]*detail\.hidden"/)
+})
