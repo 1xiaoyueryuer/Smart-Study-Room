@@ -161,6 +161,12 @@ def main():
     status, profile = call('GET', '/auth/profile', token=student)
     check('snake_case本人资料字段', status == 200 and 'real_name' in profile['data'])
     check('学生无管理权限',call('GET','/admin/users',token=student)[0] == 403)
+    status, roster = call('GET', '/admin/credit-roster', token=admin)
+    check('管理端信誉名单只读查询', status == 200 and roster['data'].get('campus_zone') == 'Asia/Shanghai'
+          and roster['data'].get('policy', {}).get('warning_score') == 90
+          and isinstance(roster['data'].get('restricted'), list) and isinstance(roster['data'].get('warning'), list)
+          and isinstance(roster['data'].get('server_now'), str))
+    check('普通用户不能读取管理信誉名单', call('GET', '/admin/credit-roster', token=student)[0] == 403)
     status, body = call('GET','/admin/users',token=admin)
     check('用户列表含所配测试账号且不含口令', status == 200 and isinstance(body['data'], list)
           and {item['username'] for item in accounts.values()}.issubset({user['username'] for user in body['data']})
@@ -284,7 +290,7 @@ def main():
     check('本人仅撤回尚未受理记录',status == 200 and withdrawn['data']['complaint']['status'] == 'withdrawn')
     check('撤回停止目标但不伪造完成',withdrawn['data']['complaint']['service_target']['status'] == 'withdrawn' and withdrawn['data']['complaint']['service_target']['completed_at'] is None and withdrawn['data']['complaint']['service_target']['stopped_at'] is not None)
     status, body = call('GET','/credit',token=student)
-    check('只读历史信用及流水',status == 200 and body['data']['history_only'] is True and 'score' in body['data'] and isinstance(body['data']['logs'],list))
+    check('只读当前信用及流水',status == 200 and body['data'].get('read_only') is True and body['data'].get('history_only') is False and 'score' in body['data'] and isinstance(body['data']['logs'],list) and isinstance(body['data']['historical_logs'],list) and body['data']['campus_zone'] == 'Asia/Shanghai')
     status, body = call('GET','/notifications',token=student)
     check('消息中心真实分页与全本人汇总',status == 200 and isinstance(body['data']['items'],list) and body['data']['counts']['total'] >= body['data']['total'] and isinstance(body['data']['counts']['by_type'],dict))
     check('消息业务目标只来自typed关联',all(('business_type' in item and 'business_id' in item) for item in body['data']['items']))
