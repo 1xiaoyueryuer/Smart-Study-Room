@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
+import { ref, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchProfile, updateProfile, changePassword } from '../api/auth'
 import { contactPayload } from '../components/admin/userForm.js'
@@ -15,14 +15,15 @@ import ProfilePasswordDialog from '../components/ProfilePasswordDialog.vue'
 import ProfileRecordsPanel from '../components/ProfileRecordsPanel.vue'
 import { useProfileCredit } from '../composables/useProfileCredit.js'
 import { useProfileForms } from '../composables/useProfileForms.js'
+import { useProfileTabs } from '../composables/useProfileTabs.js'
 
 const auth = useAuthStore()
-const campusNumberLabels = { student: '学号', staff: '工号', admin: '工号' }
-const campusNumberLabel = computed(() => campusNumberLabels[auth.user?.role] || '校园编号')
-const campusNumber = computed(() => auth.user?.campus_id || (auth.user?.role === 'student' ? auth.user.student_no : null) || '未登记')
 const route = useRoute()
 const restrictionsPanel = ref(null)
 const recordsPanel = ref(null)
+const {
+  campusNumberLabel,campusNumber,profileTabs,profileTab,mountedProfileTabs,selectProfileTab,syncRouteHash
+}=useProfileTabs({auth,route})
 const {
   overview, creditLoading, creditError, creditHintOpen, creditChange,
   creditLogs, loadCredit, dispose: disposeCredit
@@ -49,25 +50,7 @@ onBeforeUnmount(() => {
   disposeCredit()
 })
 
-const profileTabs = [
-  { key: 'restrictions', label: '预约状态', title: '预约状态与限制' },
-  { key: 'violations', label: '违规记录', title: '违规记录' },
-  { key: 'appeals', label: '申诉进度', title: '本人申诉进度' },
-  { key: 'reminders', label: '提醒', title: '本人提醒（不计违规）' },
-  { key: 'credit', label: '信誉流水', title: '本人信誉分变动记录' }
-]
-const profileTab = ref('restrictions')
-const mountedProfileTabs = ref(new Set(['restrictions']))
-function selectProfileTab(key) {
-  profileTab.value = key
-  if (!mountedProfileTabs.value.has(key)) {
-    mountedProfileTabs.value = new Set([...mountedProfileTabs.value, key])
-  }
-}
-watch(() => route.fullPath, () => {
-  const key = route.hash.slice(1)
-  if (profileTabs.some(tab => tab.key === key)) selectProfileTab(key)
-}, { immediate: true })
+watch(() => route.fullPath, () => { syncRouteHash() }, { immediate: true })
 </script>
 
 <template>
