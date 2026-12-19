@@ -9,6 +9,7 @@ import {createStatsRefresh} from '../src/composables/statsRefresh.js'
 import * as campusDateTime from '../src/composables/campusDateTime.js'
 import * as homeReservations from '../src/composables/useHomeReservations.js'
 import * as homeStats from '../src/composables/useHomeStats.js'
+import * as homeDashboard from '../src/composables/useHomeDashboard.js'
 import {statsClock} from './helpers/statsClock.js'
 
 async function auth(role) {
@@ -23,8 +24,8 @@ async function sourceModule(source, mocks, extra = {}) {
   const context = vm.createContext({ console, ...extra })
   const module = new vm.SourceTextModule(source, { context })
   await module.link(specifier => {
-    assert.ok(specifier in mocks || specifier.endsWith('/checkinDeadline.js') || specifier.endsWith('/campusDateTime.js') || specifier.endsWith('/useHomeReservations.js') || specifier.endsWith('/useHomeStats.js'), `Unmocked import: ${specifier}`)
-    const exports = mocks[specifier] || (specifier.endsWith('/campusDateTime.js') ? campusDateTime : specifier.endsWith('/useHomeReservations.js') ? homeReservations : specifier.endsWith('/useHomeStats.js') ? homeStats : { checkinDeadlineOf: () => null, deadlineLabel: () => '' })
+    assert.ok(specifier in mocks || specifier.endsWith('/checkinDeadline.js') || specifier.endsWith('/campusDateTime.js') || specifier.endsWith('/useHomeReservations.js') || specifier.endsWith('/useHomeStats.js') || specifier.endsWith('/useHomeDashboard.js'), `Unmocked import: ${specifier}`)
+    const exports = mocks[specifier] || (specifier.endsWith('/campusDateTime.js') ? campusDateTime : specifier.endsWith('/useHomeReservations.js') ? homeReservations : specifier.endsWith('/useHomeStats.js') ? homeStats : specifier.endsWith('/useHomeDashboard.js') ? homeDashboard : { checkinDeadlineOf: () => null, deadlineLabel: () => '' })
     return new vm.SyntheticModule(Object.keys(exports), function () {
       for (const [name, value] of Object.entries(exports)) this.setExport(name, value)
     }, { context })
