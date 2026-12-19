@@ -153,7 +153,8 @@ test('reservation admin page uses summary cards only while review and appeal kee
   assert.match(adminRecords, /<ReservationRecord v-for="item in items" :key="item.id" :record="item" \/>/)
   assert.doesNotMatch(adminRecords, /<h4>预约#\{\{item\.id\}\}/)
   assert.doesNotMatch(adminRecords, /查看预约详情/)
-  assert.match(adminRecords, /async function open\(id\)/)
+  const adminRecordsLogic = await readFile(new URL('../src/composables/useAdminRecords.js', import.meta.url), 'utf8')
+  assert.match(adminRecordsLogic, /async function open\(id\)/)
 
   const review = await readFile(new URL('../src/components/admin/ReviewManagement.vue', import.meta.url), 'utf8')
   assert.match(review, /<ReviewRecord :record="item" \/>/)
