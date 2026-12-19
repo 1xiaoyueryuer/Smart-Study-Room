@@ -1,12 +1,12 @@
 <script setup>
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
 import { restrictionStatuses } from '../composables/restrictionForm.js'
+import { violationLabels } from '../composables/recordLabels.js'
 defineProps({
   record: { type: Object, required: true },
   collapseDetails: Boolean,
   summaryOnly: Boolean
 })
-const violationTypeLabels={abandon:'开始后主动放弃',no_show:'超时未签到',occupation_refusal:'核实拒不配合占座'}
 const restrictionSources = {
   automatic: '因累计违规暂停预约',
   legacy: '历史限制',
@@ -136,7 +136,7 @@ function completeEvaluation(value) {
               <tbody>
                 <template v-for="(item, index) in record.automatic_evaluation.source_violations" :key="item?.id || 'missing-' + index">
                   <tr v-if="item">
-                    <td><strong>违规 #{{ item.id }} · {{ violationTypeLabels[item.type] || '其他违规' }} · {{ item.status==='revoked'?'已撤销':item.status==='active'?'有效':item.status }}</strong></td>
+                    <td><strong>违规 #{{ item.id }} · {{ violationLabels[item.type] || '其他违规' }} · {{ item.status==='revoked'?'已撤销':item.status==='active'?'有效':item.status }}</strong></td>
                     <td>{{ formatCampusDateTime(item.occurred_at) }}</td>
                     <td>{{ formatCampusDateTime(item.registered_at) }}<span v-if="item.source==='manual'"> · 管理员登记</span><span v-else-if="item.source==='automatic'"> · 系统登记</span></td>
                     <td>

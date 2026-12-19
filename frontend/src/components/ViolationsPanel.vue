@@ -10,12 +10,13 @@ import {createRecordPager,recordFields} from '../composables/recordPage.js'
 import RecordFilters from '../components/RecordFilters.vue'
 import RecordPageControls from '../components/RecordPageControls.vue'
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
+import { violationLabels } from '../composables/recordLabels.js'
 const props = defineProps({ autoLoad: { type:Boolean, default:true } })
 const route = useRoute()
 const pager=createRecordPager(listMyViolations),fields=recordFields('violation')
 const {items,loading,error,loaded,filters,snapshot,snapshotQuery}=pager
 const linked=ref(null),linkedError=ref('')
-const typeLabels = { abandon:'开始后主动放弃', no_show:'超时未签到', occupation_refusal:'核实拒不配合占座' }
+const typeLabels = violationLabels
 const linkedId = computed(() => {const value=String(route.query.violation_id||'');return /^[1-9]\d*$/.test(value)&&Number.isSafeInteger(Number(value))?Number(value):null})
 const linkedRecord=computed(()=>linked.value)
 const displayItems=computed(()=>items.value)
