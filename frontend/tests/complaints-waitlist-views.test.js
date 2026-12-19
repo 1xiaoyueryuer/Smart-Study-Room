@@ -7,6 +7,7 @@ import * as complaintForm from '../src/composables/complaintForm.js'
 import * as campusDateTime from '../src/composables/campusDateTime.js'
 import * as recordPage from '../src/composables/recordPage.js'
 import * as usePaginationModule from '../src/composables/usePagination.js'
+import * as complaintsWorkspace from '../src/composables/useComplaintsWorkspace.js'
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 const fullSourceOf = async file => readFile(new URL(`../src/views/${file}`, import.meta.url), 'utf8')
@@ -25,7 +26,7 @@ async function loadScript(source, mocks) {
   const context = vm.createContext({ console })
   const module = new vm.SourceTextModule(source, { context })
   await module.link(specifier => {
-    const exports = specifier === 'vue' ? vue : mocks[specifier]
+    const exports = specifier === 'vue' ? vue : specifier.endsWith('/useComplaintsWorkspace.js') ? complaintsWorkspace : mocks[specifier]
     assert.ok(exports, `Unmocked import: ${specifier}`)
     return new vm.SyntheticModule(Object.keys(exports), function () {
       for (const [name, value] of Object.entries(exports)) this.setExport(name, value)
