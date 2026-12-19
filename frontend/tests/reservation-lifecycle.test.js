@@ -5,6 +5,7 @@ import * as profileForms from '../src/composables/useProfileForms.js'
 import * as profileTabsLogic from '../src/composables/useProfileTabs.js'
 import * as myReservationActions from '../src/composables/useMyReservationsActions.js'
 import * as myReservationsViewLogic from '../src/composables/useMyReservationsView.js'
+import * as violationsPanelLogic from '../src/composables/useViolationsPanel.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
@@ -16,7 +17,7 @@ async function script(file, mocks, exports, extra={}) {
   const context=vm.createContext({defineExpose(){},defineProps:()=>({autoLoad:false}),...extra})
   const module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context})
   await module.link(specifier=>{
-    const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('/useProfileCredit.js')?profileCredit:null)||(specifier.endsWith('/useProfileForms.js')?profileForms:null)||(specifier.endsWith('/useProfileTabs.js')?profileTabsLogic:null)||(specifier.endsWith('/useMyReservationsActions.js')?myReservationActions:null)||(specifier.endsWith('/useMyReservationsView.js')?myReservationsViewLogic:null)||(specifier.endsWith('/recordLabels.js')?{violationLabels}:null)||(specifier.endsWith('.vue')?{default:{}}:null)
+    const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('/useProfileCredit.js')?profileCredit:null)||(specifier.endsWith('/useProfileForms.js')?profileForms:null)||(specifier.endsWith('/useProfileTabs.js')?profileTabsLogic:null)||(specifier.endsWith('/useMyReservationsActions.js')?myReservationActions:null)||(specifier.endsWith('/useMyReservationsView.js')?myReservationsViewLogic:null)||(specifier.endsWith('/useViolationsPanel.js')?violationsPanelLogic:null)||(specifier.endsWith('/recordLabels.js')?{violationLabels}:null)||(specifier.endsWith('.vue')?{default:{}}:null)
     assert.ok(values,specifier)
     return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})
   })
