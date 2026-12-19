@@ -106,7 +106,7 @@ test('administrator reservation filters use named options and a completed reserv
 })
 
 test('complaint reservation picker requests the first five reservations and keeps entry context read-only', async () => {
-  const complaint = await readFile(new URL('../src/components/ComplaintForm.vue', import.meta.url), 'utf8')
+  const complaint = (await Promise.all(['../src/components/ComplaintForm.vue','../src/components/ComplaintLocationFields.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.match(complaint, /recentChoicesQuery = \{ page: 1, page_size: 5 \}/)
   assert.match(complaint, /listMyReservations\(recentChoicesQuery\)/)
   assert.match(complaint, /getReservation\(id\)/)
