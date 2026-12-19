@@ -1,10 +1,9 @@
 <script setup>
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
-import { violationLabels } from '../composables/appealForm.js'
+import { violationLabels, violationStatuses } from '../composables/recordLabels.js'
 defineProps({
   record: { type: Object, required: true }
 })
-const violationStatuses = { active: '有效', revoked: '已撤销' }
 const sourceLabels = { automatic: '系统登记', manual: '管理员核实登记' }
 function typeLabel(value) {
   return violationLabels[value] || value || '未记录'

@@ -6,6 +6,7 @@ import { ref, computed } from 'vue'
 import { operationReason } from '../src/components/admin/userForm.js'
 import { seatState } from '../src/components/seat3d/seatPresentation.js'
 import * as campusDateTime from '../src/composables/campusDateTime.js'
+import * as openingManagement from '../src/composables/useOpeningManagement.js'
 
 async function schedule(overrides = {}) {
   const calls = []
@@ -24,7 +25,7 @@ async function schedule(overrides = {}) {
   const module = new vm.SourceTextModule(source + '\nexport { loadAll, mode, weekday, date, windows, scheduleReason, saveSchedule, formError, error, version, editBlock, blockId, blockForm, saveBlock, blocks, openCancellation, cancellation, cancelReason, cancelBlock, changeConfirm, success }', { context })
   const mocks = { vue: { ref, computed, onMounted() {}, onBeforeUnmount() {} }, '../../api/admin': api, './userForm.js': { operationReason }, '../../composables/campusDateTime.js': campusDateTime }
   await module.link(specifier => {
-    const values = mocks[specifier] || (specifier.endsWith('.vue') ? { default: {} } : null)
+    const values = mocks[specifier] || (specifier.endsWith('/useOpeningManagement.js') ? openingManagement : specifier.endsWith('.vue') ? { default: {} } : null)
     assert.ok(values, specifier)
     return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value) }, { context })
   })

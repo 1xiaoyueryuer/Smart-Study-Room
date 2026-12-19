@@ -1,16 +1,23 @@
 import {recordTestImport} from './record-fixtures.js'
 import * as reviewManagement from '../src/composables/reviewManagement.js'
+import * as profileCredit from '../src/composables/useProfileCredit.js'
+import * as profileForms from '../src/composables/useProfileForms.js'
+import * as profileTabsLogic from '../src/composables/useProfileTabs.js'
+import * as myReservationActions from '../src/composables/useMyReservationsActions.js'
+import * as myReservationsViewLogic from '../src/composables/useMyReservationsView.js'
+import * as violationsPanelLogic from '../src/composables/useViolationsPanel.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { ref, computed, reactive, watch, nextTick } from 'vue'
+import {violationLabels} from '../src/composables/recordLabels.js'
 async function script(file, mocks, exports, extra={}) {
   const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0]
   const context=vm.createContext({defineExpose(){},defineProps:()=>({autoLoad:false}),...extra})
   const module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context})
   await module.link(specifier=>{
-    const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('.vue')?{default:{}}:null)
+    const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('/useProfileCredit.js')?profileCredit:null)||(specifier.endsWith('/useProfileForms.js')?profileForms:null)||(specifier.endsWith('/useProfileTabs.js')?profileTabsLogic:null)||(specifier.endsWith('/useMyReservationsActions.js')?myReservationActions:null)||(specifier.endsWith('/useMyReservationsView.js')?myReservationsViewLogic:null)||(specifier.endsWith('/useViolationsPanel.js')?violationsPanelLogic:null)||(specifier.endsWith('/recordLabels.js')?{violationLabels}:null)||(specifier.endsWith('.vue')?{default:{}}:null)
     assert.ok(values,specifier)
     return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})
   })
@@ -37,6 +44,12 @@ test('reservation buttons use only server allowed_actions, never infer cancel or
   assert.deepEqual(Array.from(page.actionsOf(waiting(['checkin','abandon'])),item=>item.key),['checkin','abandon'])
   assert.equal(page.actionsOf({status:'pending'}).length,0)
   assert.equal(page.actionsOf(waiting(['not_implemented'])).length,0)
+})
+test('usage review entry is grouped with table row actions', async () => {
+  const source = await readFile(new URL('../src/components/ReservationRecordsTable.vue', import.meta.url), 'utf8')
+  const actions = source.slice(source.indexOf('<td class="actions-cell">'), source.indexOf('</td>', source.indexOf('<td class="actions-cell">')))
+  assert.match(actions, /showReviewEntry\(row\)[^>]*>评价这次使用/)
+  assert.match(actions, /requestOccupationHelp\(row\)[^>]*>座位被占求助/)
 })
 test('the review entry appears after actual use ends, including automatic completion', async () => {
   const page = await mine()
@@ -151,10 +164,13 @@ test('profile displays current credit and restoration separately from server boo
     const source=await readFile(new URL(`../src/views/${file}.vue`,import.meta.url),'utf8')
     assert.doesNotMatch(source,/履约加分|违约扣分|低于 60|可正常预约|按期履约 \+1|不足 30 分钟的取消将扣除/)
     if(file==='ProfileView'){
-      assert.doesNotMatch(source,/overview\.legacy_ban_active === true/);assert.match(source,/<RestrictionsPanel/)
-      assert.match(source,/当前信誉分/)
-      assert.match(source,/当前预计恢复满分时间/)
-      assert.doesNotMatch(source,/new Date\(until\)|scoreColor/)
+      const creditRow = await readFile(new URL('../src/components/ProfileCreditRow.vue', import.meta.url), 'utf8')
+      const recordsPanel = await readFile(new URL('../src/components/ProfileRecordsPanel.vue', import.meta.url), 'utf8')
+      const profileSource = source + ' ' + creditRow + ' ' + recordsPanel
+      assert.doesNotMatch(profileSource,/overview\.legacy_ban_active === true/);assert.match(profileSource,/<RestrictionsPanel/)
+      assert.match(profileSource,/当前信誉分/)
+      assert.match(profileSource,/当前预计恢复满分时间/)
+      assert.doesNotMatch(profileSource,/new Date\(until\)|scoreColor/)
     }
   }
 })
@@ -331,7 +347,7 @@ test('late usage list response cannot restore earlier running duration after fin
   assert.equal(page.list.value[0].usage_record.duration_seconds,3600.125);assert.equal(page.list.value[0].status,'completed')
 })
 test('current UI removes temporary leave navigation and adapters while retaining explicit historical explanation',async()=>{
-  const mineSource=await readFile(new URL('../src/views/MyReservationsView.vue',import.meta.url),'utf8')
+  const mineSource=(await Promise.all(['../src/views/MyReservationsView.vue','../src/composables/useMyReservationsView.js','../src/components/ReservationRecordsTable.vue','../src/components/ReservationLinkedCard.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.doesNotMatch(mineSource,/key: 'temp_leave'|leave:\{key|return:\{key|leaveReservation|returnReservation|临离开/)
   assert.match(mineSource,/UsageRecordSummary :record="row.usage_record"/)
   assert.match(mineSource,/暂离时间/);assert.match(mineSource,/已结束/)
@@ -340,8 +356,8 @@ test('current UI removes temporary leave navigation and adapters while retaining
 })
 
 test('managed cancellation exposes immutable public reason and preserves usage even though reservation is cancelled',async()=>{
-  const source=await readFile(new URL('../src/views/MyReservationsView.vue',import.meta.url),'utf8')
-  assert.match(source,/admin_resource_change:'因自习室调整取消，不扣分'/);assert.match(source,/取消原因：\{\{ row.termination_note \}\}/)
+  const source=(await Promise.all(['../src/views/MyReservationsView.vue','../src/composables/useMyReservationsView.js','../src/components/ReservationRecordsTable.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
+  assert.match(source,/admin_resource_change:\s*'因自习室调整取消，不扣分'/);assert.match(source,/取消原因：\{\{ row.termination_note \}\}/)
   assert.match(source,/<UsageRecordSummary :record="row.usage_record"/);assert.doesNotMatch(source,/coordination\.note|room\.resource_reason/)
 })
 

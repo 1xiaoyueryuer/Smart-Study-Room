@@ -7,6 +7,7 @@ import * as vue from 'vue'
 import * as ssr from 'vue/server-renderer'
 import { validateEvidenceFile } from '../src/composables/evidenceFile.js'
 import { useEvidenceUploadQueue } from '../src/composables/useEvidenceUploadQueue.js'
+import * as evidenceThumbnailsLogic from '../src/composables/useEvidenceThumbnails.js'
 
 // 前端当前口径：PNG/JPEG、单张 >0 且 ≤5MiB（5 * 1024 * 1024 字节）。
 // 任务书要求与后端 spring.servlet.multipart.max-file-size=6MB 的拒绝用例对齐；
@@ -274,7 +275,8 @@ test('photo card shows a preview and recovery actions without exposing attachmen
       vue,
       'vue/server-renderer': ssr,
       './ui/SButton.vue': { default: button },
-      './ui/SDialog.vue': { default: { render: () => null } }
+      './ui/SDialog.vue': { default: { render: () => null } },
+      '../composables/useEvidenceThumbnails.js': evidenceThumbnailsLogic
     })[specifier]
     return new vm.SyntheticModule(Object.keys(values), function () {
       for (const [name, value] of Object.entries(values)) this.setExport(name, value)

@@ -28,7 +28,7 @@ async function loadTopbar(overrides = {}) {
   await module.link(specifier => {
     const exports = specifier === 'vue'
       ? { computed, ref, watch }
-      : specifier === './AppIcon.vue' || specifier === './HeaderPanel.vue'
+      : specifier === './AppIcon.vue' || specifier === './HeaderPanel.vue' || specifier === './MobileQuickMenu.vue'
         ? { default: {} }
         : null
     assert.ok(exports, `Unmocked import: ${specifier}`)

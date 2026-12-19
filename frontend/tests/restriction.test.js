@@ -1,5 +1,8 @@
 import {recordTestImport} from './record-fixtures.js'
 import * as reviewManagement from '../src/composables/reviewManagement.js'
+import * as restrictionManagementLogic from '../src/composables/useRestrictionManagement.js'
+import * as notificationsCenterLogic from '../src/composables/useNotificationsCenter.js'
+import * as restrictionsPanelLogic from '../src/composables/useRestrictionsPanel.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
@@ -9,12 +12,13 @@ import {formatCampusDateTime} from '../src/composables/campusDateTime.js'
 import * as ssr from 'vue/server-renderer'
 import {compileTemplate,parse} from '@vue/compiler-sfc'
 import {restrictionStatuses,restrictionPayload,validEligibility,eligibilityText,offsetInstant} from '../src/composables/restrictionForm.js'
+import {violationLabels} from '../src/composables/recordLabels.js'
 const subject={id:10,username:'staff',real_name:'模拟教职工',role:'staff',status:'disabled',campus_id:'S10'}
 const record=(extra={})=>({id:90,source:'manual',status:'active',version:1,starts_at:'2026-11-01T09:00+08:00',ends_at:'2026-11-02T10:00+08:00',created_at:'2026-11-01T09:00+08:00',reason:'工程模拟公开限制。',creator_display_name:'模拟管理员',subject,verification_source:'admin_self_report',legacy_remaining_only:false,verification_note:'工程模拟私有依据',notification_id:900,notified_at:'2026-11-01T09:00+08:00',...extra})
 const eligibility=(active=[record()])=>({can_book:!active.length,blocked_by:active.length?'restrictions':null,active_restrictions:active,server_now:'2026-11-01T09:00+08:00',campus_zone:'Asia/Shanghai'})
 const form=()=>({user_id:10,ends_at:'2026-11-02T10:00',reason:' 工程模拟公开限制。 ',verification_note:'工程模拟私有依据',facts_confirmed:true})
 const effects=()=>({cancelled_pending:[{reservation_id:7,status:'cancelled',ended_at:'2026-11-01T09:00+08:00',termination_reason:'admin_restriction',termination_note:'工程模拟公开限制。'}],settled_unused_count:1,continued_checked_in_count:1})
-async function script(file,mocks,exports,extra={}){const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],context=vm.createContext({defineExpose(){},...extra}),module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context});await module.link(specifier=>{const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return{page:module.namespace,context}}
+async function script(file,mocks,exports,extra={}){const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],context=vm.createContext({defineExpose(){},...extra}),module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context});await module.link(specifier=>{const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('/useRestrictionManagement.js')?restrictionManagementLogic:null)||(specifier.endsWith('/useNotificationsCenter.js')?notificationsCenterLogic:null)||(specifier.endsWith('/useRestrictionsPanel.js')?restrictionsPanelLogic:null)||(specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return{page:module.namespace,context}}
 async function admin(overrides={}){
   const calls=[],cleanup=[],dialogs=[];let rows=[record()],uuid=0
   const api={getAdminRestriction:async id=>({data:record({id})}),listAdminRestrictions:async query=>{calls.push(['list',query]);return{data:structuredClone(rows)}},createRestriction:async body=>{calls.push(['create',body]);return{data:{operation_id:body.operation_id,restriction:record(),effects:effects(),eligibility:eligibility()}}},releaseRestriction:async(id,body)=>{calls.push(['release',id,body]);const released=record({status:'released',version:2,released_at:'2026-11-01T09:01+08:00',release_reason:body.reason,release_notification_id:901,release_notified_at:'2026-11-01T09:01+08:00'});rows=[released,record({id:91})];return{data:{operation_id:body.operation_id,restriction:released,effects:effects(),eligibility:eligibility([record({id:91})])}}},...overrides}
@@ -99,8 +103,8 @@ const sources=()=>[
 ]
 const automatic=(extra={})=>record({id:92,source:'automatic',creator_display_name:null,verification_source:'system_rolling_violations',automatic_evaluation:{evaluated_at:'2026-10-31T08:01+08:00',window_start:'2026-10-01T08:01+08:00',window_end:'2026-10-31T08:01+08:00',window_start_inclusive:true,window_end_inclusive:true,threshold:3,duration_hours:168,source_violations:sources()},...extra})
 async function renderRestriction(recordValue, collapseDetails = false, summaryOnly = false){
-  const source=await readFile(new URL('../src/components/RestrictionRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),context=vm.createContext({defineProps:()=>({record:recordValue,summaryOnly})}),scriptModule=new vm.SourceTextModule(descriptor.scriptSetup.content+'\nexport {restrictionStatuses,violationTypeLabels,restrictionSources,durationText,completeEvaluation,formatCampusDateTime}',{context})
-  await scriptModule.link(specifier=>{const values=specifier.endsWith('/campusDateTime.js')?{formatCampusDateTime}:{restrictionStatuses};return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await scriptModule.evaluate()
+  const source=await readFile(new URL('../src/components/RestrictionRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),context=vm.createContext({defineProps:()=>({record:recordValue,summaryOnly})}),scriptModule=new vm.SourceTextModule(descriptor.scriptSetup.content+'\nexport {restrictionStatuses,violationLabels,restrictionSources,durationText,completeEvaluation,formatCampusDateTime}',{context})
+  await scriptModule.link(specifier=>{const values=specifier.endsWith('/campusDateTime.js')?{formatCampusDateTime}:specifier.endsWith('/recordLabels.js')?{violationLabels}:{restrictionStatuses};return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await scriptModule.evaluate()
   const compiled=compileTemplate({source:descriptor.template.content,filename:'RestrictionRecord.vue',id:'s20record',ssr:true,ssrCssVars:[]}),module=new vm.SourceTextModule(compiled.code,{context});await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return ssr.renderToString(vue.createSSRApp({props:['record','collapseDetails','summaryOnly'],setup:()=>scriptModule.namespace,ssrRender:module.namespace.ssrRender},{record:recordValue,collapseDetails,summaryOnly}))
 }
 test('collapsible restrictions show the reason and both dates before the closed details', async () => {
@@ -206,7 +210,8 @@ test('restriction creation opens from the title row next to refresh', async () =
   assert.match(source, /@click="openCreate">新增限制</)
   assert.match(source, /<SDialog :model-value="createOpen" title="新增预约限制"/)
   assert.doesNotMatch(source, /<form class="card write-form"/)
-  assert.match(source, /createOpen.value=false/)
+  const logic = await readFile(new URL('../src/composables/useRestrictionManagement.js', import.meta.url), 'utf8')
+  assert.match(logic, /createOpen\.value\s*=\s*false/)
 })
 
 test('restriction detail hides private-note placeholders when no note was recorded', async () => {

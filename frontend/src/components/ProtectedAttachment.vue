@@ -1,9 +1,10 @@
 <script setup>
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
-import { onBeforeUnmount, ref, watch } from 'vue'
+import { onBeforeUnmount, watch } from 'vue'
 import { getComplaintAttachment } from '../api/complaint'
 import SButton from './ui/SButton.vue'
 import SDialog from './ui/SDialog.vue'
+import { useProtectedAttachment } from '../composables/useProtectedAttachment.js'
 const props = defineProps({
   attachment: {type:Object,required:true},
   loadContent:Function,
@@ -11,50 +12,18 @@ const props = defineProps({
   photoNumber:Number,
   staticPreview:Boolean
 })
-const url = ref(''), loading = ref(false), error = ref(''), previewOpen = ref(false)
-const previewUrl = ref(''), previewLoading = ref(false), previewError = ref('')
-let sequence = 0, alive = true
-let previewRequest
-function release() { if (url.value) URL.revokeObjectURL(url.value); url.value = '' }
-function releasePreview() {
-  previewRequest?.abort()
-  previewRequest = undefined
-  if (previewUrl.value) URL.revokeObjectURL(previewUrl.value)
-  previewUrl.value = ''
-  previewLoading.value = false
-  previewError.value = ''
-}
-async function loadFullImage() {
-  releasePreview()
-  if (!props.loadPreview) return
-  const controller = new AbortController()
-  previewRequest = controller
-  previewLoading.value = true
-  try {
-    const blob = await props.loadPreview(props.attachment.id, controller.signal)
-    if (previewRequest === controller) previewUrl.value = URL.createObjectURL(blob)
-  } catch {
-    if (previewRequest === controller) previewError.value = '大图暂时无法显示'
-  } finally {
-    if (previewRequest === controller) previewLoading.value = false
-  }
-}
-async function load() {
-  const ticket = ++sequence
-  loading.value = true; error.value = ''; previewOpen.value = false; release()
-  releasePreview()
-  try { const blob = await (props.loadContent || getComplaintAttachment)(props.attachment.id); if (alive && ticket === sequence) url.value = URL.createObjectURL(blob) }
-  catch (failure) { if (alive && ticket === sequence) error.value = failure.message }
-  finally { if (alive && ticket === sequence) loading.value = false }
-}
-async function download() {
-  if (!url.value) await load()
-  if (!url.value || !alive) return
-  const link = document.createElement('a'); link.href = url.value; link.download = props.attachment.display_name; document.body.append(link); link.click(); link.remove()
-}
+const {
+  url,error,previewOpen,previewUrl,previewLoading,previewError,
+  releasePreview,loadFullImage,load,download,dispose
+}=useProtectedAttachment({
+  props,getComplaintAttachment,
+  getUrlApi:()=>URL,
+  newAbortController:()=>new AbortController(),
+  getDocument:()=>document
+})
 watch(() => [props.attachment.id,props.loadContent,props.loadPreview], load, {immediate:true})
 watch(previewOpen, open => { if (open) loadFullImage(); else releasePreview() })
-onBeforeUnmount(() => { alive = false; sequence++; releasePreview(); release() })
+onBeforeUnmount(() => { dispose() })
 </script>
 <template>
   <article v-if="photoNumber" class="protected-attachment compact-photo">
