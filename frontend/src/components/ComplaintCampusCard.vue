@@ -3,6 +3,7 @@ import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { complaintStatuses } from '../composables/complaintForm.js'
 import { publicComplaintCategories } from '../composables/complaintVisibility.js'
 import ProtectedAttachment from './ProtectedAttachment.vue'
+import { useLazyVisibility } from '../composables/useLazyVisibility.js'
 
 const props = defineProps({
   roomName: String,
@@ -16,23 +17,17 @@ const props = defineProps({
   preview: Boolean
 })
 const card = ref(null)
-const photosVisible = ref(props.preview)
-let observer
-
-onMounted(() => {
-  if (props.preview) return
-  if (typeof IntersectionObserver !== 'function') {
-    photosVisible.value = true
-    return
+const { visible: photosVisible, start, stop } = useLazyVisibility({
+  preview: props.preview,
+  createObserver: callback => {
+    if (typeof IntersectionObserver !== 'function') return null
+    const observer = new IntersectionObserver(callback, { rootMargin: '160px' })
+    return { observe: () => observer.observe(card.value), disconnect: () => observer.disconnect() }
   }
-  observer = new IntersectionObserver(entries => {
-    if (!entries.some(entry => entry.isIntersecting)) return
-    photosVisible.value = true
-    observer.disconnect()
-  }, { rootMargin: '160px' })
-  observer.observe(card.value)
 })
-onBeforeUnmount(() => observer?.disconnect())
+
+onMounted(start)
+onBeforeUnmount(stop)
 </script>
 
 <template>
