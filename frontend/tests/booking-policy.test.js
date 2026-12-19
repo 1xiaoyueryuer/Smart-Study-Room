@@ -106,7 +106,8 @@ test('BookingView uses fixed start + duration + optional preference and no strat
     '../src/components/BookingSeatGrid.vue',
     '../src/components/BookingSeatCard.vue',
     '../src/composables/useBookingEligibility.js',
-    '../src/composables/useBookingSeatQuery.js'
+    '../src/composables/useBookingSeatQuery.js',
+    '../src/composables/useBookingLocation.js'
   ].map(file => readFile(new URL(file, import.meta.url), 'utf8')))).join(' ')
   assert.match(source, /座位偏好（可选）/)
   assert.match(source, /靠窗/)

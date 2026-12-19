@@ -10,7 +10,6 @@ import { createReservation, getBookingPolicy } from '../api/reservation'
 import { getAvailability } from '../api/availability'
 import { getBookingEligibility } from '../api/restriction'
 import { windowKey, validateWindowSlot, shortfallText, buildBrowseWindowRows } from '../composables/availabilitySelection.js'
-import { MISSING_LOCATION, locationValue, locationOptions, bookingZone, findRoomInZone } from '../composables/bookingLocation.js'
 import { bookingRestrictionDetails, validEligibility } from '../composables/restrictionForm.js'
 import BookingRestrictionNotice from '../components/BookingRestrictionNotice.vue'
 import BookingLocationBar from '../components/BookingLocationBar.vue'
@@ -18,6 +17,7 @@ import BookingFilterPanel from '../components/BookingFilterPanel.vue'
 import BookingSeatCard from '../components/BookingSeatCard.vue'
 import { useBookingEligibility } from '../composables/useBookingEligibility.js'
 import { useBookingSeatQuery } from '../composables/useBookingSeatQuery.js'
+import { useBookingLocation } from '../composables/useBookingLocation.js'
 import SButton from '../components/ui/SButton.vue'
 import SDialog from '../components/ui/SDialog.vue'
 import RoomReviewsView from './RoomReviewsView.vue'
@@ -26,69 +26,33 @@ import { minuteValue, normalizeStartTime, parseLearningDuration, serverStartMinu
 
 // ---- 条件区状态 ----
 const route = useRoute()
-const rooms = ref([])
-const roomsLoading = ref(false)
-const roomsError = ref('')
-const zoneNotice = ref('')
-let roomsLoaded = false
-function floorLabel(value) { if (!value) return ''; return /^[0-9]+$/.test(String(value)) ? `${value}层` : String(value) }
-function zoneLabel(room) {
-  const zone = bookingZone(room)
-  return zone ? `${zone}区` : (room?.name || '区域')
-}
-const selectedBuilding = ref('')
-const selectedFloor = ref('')
-const buildingOptions = computed(() => {
-  const options = locationOptions(rooms.value, 'building', '楼栋未登记', value => value)
-  return options.length ? options : [{ value: '', label: '全部空间' }]
-})
-const floorOptions = computed(() => {
-  const buildingRooms = rooms.value.filter(room => locationValue(room.building) === selectedBuilding.value)
-  return locationOptions(buildingRooms, 'floor', '楼层未登记', floorLabel)
-})
-const zoneRooms = computed(() => rooms.value.filter(room =>
-  locationValue(room.building) === selectedBuilding.value && locationValue(room.floor) === selectedFloor.value
-))
-const zoneOptions = computed(() => zoneRooms.value.map(room => ({ value: room.id, label: locationValue(room.floor) === MISSING_LOCATION ? room.name : zoneLabel(room) })))
-function selectLocation(zone) {
-  zoneNotice.value = ''
-  const target = findRoomInZone(rooms.value, zone)
-  if (target) {
-    selectedBuilding.value = locationValue(target.building)
-    selectedFloor.value = locationValue(target.floor)
-    setRoom(target.id)
-    return
-  }
-
-  if (!buildingOptions.value.some(option => option.value === selectedBuilding.value)) selectedBuilding.value = buildingOptions.value[0]?.value ?? ''
-  if (!floorOptions.value.some(option => option.value === selectedFloor.value)) selectedFloor.value = floorOptions.value[0]?.value ?? ''
-  if (zone !== undefined) {
-    const label = typeof zone === 'string' && /^[A-D]$/i.test(zone) ? `${zone.toUpperCase()}区` : '链接中的区域'
-    zoneNotice.value = `未找到${label}，请选择其他区域。`
-    setRoom(null)
-  } else if (!zoneRooms.value.some(room => room.id === roomId.value)) {
-    setRoom(zoneRooms.value[0]?.id ?? null)
-  }
-}
-function pickBuilding(value) {
-  if (submitting.value || selectedBuilding.value === value) return
-  selectedBuilding.value = value
-  selectedFloor.value = floorOptions.value[0]?.value ?? ''
-  const first = zoneRooms.value[0]
-  return pickRoom(first?.id ?? null)
-}
-function pickFloor(value) {
-  if (submitting.value || selectedFloor.value === value) return
-  selectedFloor.value = value
-  const first = zoneRooms.value[0]
-  return pickRoom(first?.id ?? null)
-}
-const roomId = ref(null)
-const selectedRoom = computed(() => zoneRooms.value.find(item => item.id === roomId.value))
 const showRoomReviews = ref(false)
+const show3D = ref(false)
 const submitting = ref(false)
 const strategy = ref('duration'), durationInput = ref(''), searchStart = ref('')
 const hasSearchInputs = computed(() => Boolean(searchStart.value.trim() && durationInput.value.trim()))
+let alive = true, policyRequest = 0
+const policy = ref(null), policyLoading = ref(false), policyError = ref(''), bookingError = ref('')
+let seatQuery
+const locationState = useBookingLocation({
+  route,
+  policy,
+  submitting,
+  getRooms,
+  isAlive: () => alive,
+  getSeatQuery: () => seatQuery,
+  onRoomChange: () => {
+    showRoomReviews.value = false
+    show3D.value = false
+  }
+})
+const {
+  rooms, roomsLoading, roomsError, zoneNotice, selectedBuilding, selectedFloor,
+  buildingOptions, floorOptions, zoneRooms, zoneOptions, selectedRoom,
+  roomId, date, dateSelectOptions, dateLabel, selectLocation, pickBuilding,
+  pickFloor, setRoom, pickRoom, pickDate, loadRooms, isRoomsLoaded,
+  dispose: disposeLocation
+} = locationState
 // 座位偏好是时间与时长满足后的次级排序条件，不隐藏任何可约座位。
 const preferences = ref([])
 const preferenceOptions = [{value:'window',label:'靠窗'},{value:'power',label:'插座'}]
@@ -105,7 +69,6 @@ const rankedResults = computed(() => {
   return [...results.value].sort((left, right) => seatPreferenceCount(seatById.value.get(right.seat_id), preferences.value) - seatPreferenceCount(seatById.value.get(left.seat_id), preferences.value))
 })
 const shortfall = computed(() => shortfallText(availability.value?.learning_minutes, start.value, end.value))
-const date = ref('')
 const timePart = value => String(value).padStart(2, '0')
 const openingHour = 8, lastStartHour = 22
 const hourOptions = Array.from({ length: lastStartHour - openingHour + 1 }, (_, index) => timePart(index + openingHour))
@@ -116,10 +79,7 @@ const maxLearningDuration = maxDurationHours * 60
 const durationHourOptions = Array.from({ length: maxDurationHours + 1 }, (_, index) => timePart(index))
 const lastDurationHour = timePart(maxDurationHours)
 const presentation = ref('map')
-let alive = true, policyRequest = 0, roomsRequest = 0
-const policy = ref(null), policyLoading = ref(false), policyError = ref(''), bookingError = ref('')
 const checkBookingResult = ref(false)
-let seatQuery
 const eligibilityState = useBookingEligibility({
   getBookingEligibility,
   validEligibility,
@@ -163,43 +123,6 @@ const {
 } = seatQueryState
 function normalizeStartValue(value) { searchStart.value = value }
 function normalizeDurationValue(value) { durationInput.value = value }
-const dateSelectOptions = computed(() => (policy.value?.dates || []).map(value => {
-  const label = dateLabel(value)
-  return { value, label: [label.top, label.sub].filter(Boolean).join(' ') }
-}))
-function setRoom(id) {
-  if (roomId.value === id) return
-  roomId.value = id
-  show3D.value = false
-  showRoomReviews.value = false
-  room.value = null
-  seats.value = []
-  invalidateQuery()
-}
-function pickRoom(id) {
-  if (submitting.value || roomId.value === id) return
-  zoneNotice.value = ''
-  setRoom(id)
-  return refreshSeatMap()
-}
-function pickDate(value) {
-  if (submitting.value || date.value === value) return
-  date.value = value
-  invalidateQuery()
-  return refreshSeatMap()
-}
-function dateLabel(value) {
-  const today = policy.value?.campus_today
-  const index = (policy.value?.dates || []).indexOf(value)
-  const weekday = new Date(value + 'T00:00:00Z').getUTCDay()
-  const week = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'][weekday] || ''
-  const sub = value ? value.slice(5).replace('-', '/') + ' ' + week : ''
-  if (!today) return { top: sub, sub: '' }
-  if (value === today) return { top: '今天', sub }
-  if (index === 1) return { top: '明天', sub }
-  if (index === 2) return { top: '后天', sub }
-  return { top: week, sub }
-}
 async function loadPolicy(initialize = false) {
   const ticket = ++policyRequest
   policyLoading.value = true
@@ -247,27 +170,12 @@ function validateSearchCriteria() {
 const seatPanel = ref(null)
 const seatCard = computed(() => seatPanel.value?.seatCard || seatPanel.value?.$el || null)
 const explorer = ref(null)
-const show3D = ref(false)
 function open3D() {
   if (submitting.value || !room.value || loading.value || mapError.value || !seats.value.length) return
   hoverTip.value = null
   show3D.value = true
 }
 
-async function loadRooms() {
-  const ticket = ++roomsRequest
-  roomsLoading.value = true
-  roomsError.value = ''
-  try {
-    const response = await getRooms()
-    if (!alive || ticket !== roomsRequest) return
-    rooms.value = response.data
-    selectLocation(!roomsLoaded || zoneNotice.value ? route.query.zone : undefined)
-    roomsLoaded = true
-    await refreshSeatMap()
-  } catch { if (alive && ticket === roomsRequest) roomsError.value = '暂时无法加载自习室。' }
-  finally { if (alive && ticket === roomsRequest) roomsLoading.value = false }
-}
 // 行列网格（座位区）
 const gridStyle = computed(() => ({
   gridTemplateColumns: `repeat(${room.value?.seat_cols || 8}, minmax(76px, 1fr))`,
@@ -409,7 +317,8 @@ const seatStats = computed(() => {
   return { total, free, occ: total - down - free, down }
 })
 onBeforeUnmount(() => {
-  alive = false; policyRequest++; roomsRequest++
+  alive = false; policyRequest++
+  disposeLocation()
   disposeEligibility()
   disposeSeatQuery()
 })
@@ -418,7 +327,7 @@ onBeforeRouteUpdate(to => {
   if (submitting.value && to.query.zone !== route.query.zone) return false
 })
 watch(() => route.query.zone, zone => {
-  if (!roomsLoaded) return
+  if (!isRoomsLoaded()) return
   selectLocation(zone)
   void refreshSeatMap()
 })
