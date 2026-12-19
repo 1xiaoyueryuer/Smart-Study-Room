@@ -2,8 +2,6 @@
 import { pageMotion } from '../composables/motion'
 import { computed, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
-import { gsap } from 'gsap'
-import { ScrollTrigger } from 'gsap/ScrollTrigger'
 import { message } from '../components/ui/feedback'
 import { useAuthStore } from '../stores/auth'
 import { useNotificationStore } from '../stores/notification'
@@ -13,6 +11,7 @@ import { logout as logoutApi } from '../api/auth'
 import MobileTopbar from '../components/MobileTopbar.vue'
 import DesktopTopbar from '../components/DesktopTopbar.vue'
 import MobileSidebar from '../components/MobileSidebar.vue'
+import { useMobileTitleAnimation } from '../composables/useMobileTitleAnimation.js'
 
 const router = useRouter()
 const route = useRoute()
@@ -27,7 +26,9 @@ const isAtTop = ref(true)
 const mobileTitleProgress = ref(0)
 const mobilePageTitle = ref('')
 const contentRef = ref(null)
-let titleMedia = null
+const { setup: setupMobileTitleAnimation, cleanup: cleanupMobileTitleAnimation } = useMobileTitleAnimation({
+  route, contentRef, mobilePageTitle, mobileTitleProgress
+})
 let timer = null
 
 const unread = computed(() => notifStore.unread)
@@ -102,79 +103,6 @@ function onContentScroll(event) {
 function onKeydown(event) {
   if (event.key === 'Escape' && isNarrowScreen.value && !isSidebarCollapsed.value) closeSidebar()
 }
-
-function cleanupMobileTitleAnimation() {
-  titleMedia?.revert()
-  titleMedia = null
-  mobileTitleProgress.value = 0
-}
-
-function setupMobileTitleAnimation() {
-  cleanupMobileTitleAnimation()
-  const scroller = contentRef.value
-  const heading = scroller?.querySelector('[data-page-title]')
-  if (!scroller || !heading) return
-  mobilePageTitle.value = heading.querySelector('h1')?.textContent?.trim() || heading.textContent?.trim() || route.meta?.title || ''
-
-  titleMedia = gsap.matchMedia()
-  titleMedia.add(
-    {
-      isNarrow: '(max-width: 1024px)',
-      reduceMotion: '(prefers-reduced-motion: reduce)'
-    },
-    (context) => {
-      const { isNarrow, reduceMotion } = context.conditions
-      if (!isNarrow) return
-
-      if (reduceMotion) {
-        const trigger = ScrollTrigger.create({
-          trigger: heading,
-          scroller,
-          start: 'top 66px',
-          onEnter: () => {
-            gsap.set(heading, { autoAlpha: 0, y: 0 })
-            mobileTitleProgress.value = 1
-          },
-          onLeaveBack: () => {
-            gsap.set(heading, { autoAlpha: 1, y: 0 })
-            mobileTitleProgress.value = 0
-          }
-        })
-        return () => trigger.kill()
-      }
-
-      const tween = gsap.fromTo(
-        heading,
-        { autoAlpha: 1, y: 0 },
-        {
-          autoAlpha: 0,
-          y: -12,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: heading,
-            scroller,
-            start: 'top 86px',
-            end: 'top 46px',
-            scrub: 0.18,
-            invalidateOnRefresh: true,
-            onUpdate: (self) => { mobileTitleProgress.value = self.progress }
-          }
-        }
-      )
-      return () => tween.kill()
-    },
-    scroller
-  )
-  ScrollTrigger.refresh()
-}
-
-watch(() => route.fullPath, async () => {
-  cleanupMobileTitleAnimation()
-  mobilePageTitle.value = ''
-  if (contentRef.value) contentRef.value.scrollTop = 0
-  await nextTick()
-  setupMobileTitleAnimation()
-})
 
 onMounted(() => {
   narrowMediaQuery.addEventListener('change', onNarrowChange)
