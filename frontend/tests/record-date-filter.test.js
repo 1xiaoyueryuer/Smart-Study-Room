@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { computed, nextTick, reactive, ref, watch } from 'vue'
+import * as recordDateFilterLogic from '../src/composables/useRecordDateFilter.js'
 
 const flush = async () => { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)) }
 let idSeq = 0
@@ -18,7 +19,7 @@ async function loadDateFilter(overrides = {}) {
       ? { ref, computed, watch, useId: () => `filter-${++idSeq}` }
       : specifier === './ui/SDatePicker.vue'
         ? { default: {} }
-        : null
+        : specifier.endsWith('/useRecordDateFilter.js') ? recordDateFilterLogic : null
     assert.ok(exports, `Unmocked import: ${specifier}`)
     return new vm.SyntheticModule(Object.keys(exports), function () {
       for (const [name, value] of Object.entries(exports)) this.setExport(name, value)
