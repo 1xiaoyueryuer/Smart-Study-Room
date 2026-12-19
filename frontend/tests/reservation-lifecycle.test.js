@@ -161,7 +161,8 @@ test('profile displays current credit and restoration separately from server boo
     assert.doesNotMatch(source,/履约加分|违约扣分|低于 60|可正常预约|按期履约 \+1|不足 30 分钟的取消将扣除/)
     if(file==='ProfileView'){
       const creditRow = await readFile(new URL('../src/components/ProfileCreditRow.vue', import.meta.url), 'utf8')
-      const profileSource = source + ' ' + creditRow
+      const recordsPanel = await readFile(new URL('../src/components/ProfileRecordsPanel.vue', import.meta.url), 'utf8')
+      const profileSource = source + ' ' + creditRow + ' ' + recordsPanel
       assert.doesNotMatch(profileSource,/overview\.legacy_ban_active === true/);assert.match(profileSource,/<RestrictionsPanel/)
       assert.match(profileSource,/当前信誉分/)
       assert.match(profileSource,/当前预计恢复满分时间/)

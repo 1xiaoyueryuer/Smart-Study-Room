@@ -1,6 +1,4 @@
 <script setup>
-import { usePagination } from '../composables/usePagination'
-import SPagination from '../components/ui/SPagination.vue'
 import { ref, computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { fetchProfile, updateProfile, changePassword } from '../api/auth'
@@ -9,17 +7,12 @@ import { message } from '../components/ui/feedback'
 import SButton from '../components/ui/SButton.vue'
 import { useAuthStore } from '../stores/auth'
 import { getCreditOverview } from '../api/credit'
-import SEmpty from '../components/ui/SEmpty.vue'
-import RemindersPanel from '../components/RemindersPanel.vue'
-import AppealsPanel from '../components/AppealsPanel.vue'
-import RestrictionsPanel from '../components/RestrictionsPanel.vue'
-import ViolationsPanel from '../components/ViolationsPanel.vue'
 import SBanner from '../components/ui/SBanner.vue'
-import { formatCampusDateTime } from '../composables/campusDateTime.js'
 import ProfileIdentityCard from '../components/ProfileIdentityCard.vue'
 import ProfileCreditRow from '../components/ProfileCreditRow.vue'
 import ProfileContactForm from '../components/ProfileContactForm.vue'
 import ProfilePasswordDialog from '../components/ProfilePasswordDialog.vue'
+import ProfileRecordsPanel from '../components/ProfileRecordsPanel.vue'
 import { useProfileCredit } from '../composables/useProfileCredit.js'
 
 const auth = useAuthStore()
@@ -28,13 +21,14 @@ const campusNumberLabel = computed(() => campusNumberLabels[auth.user?.role] || 
 const campusNumber = computed(() => auth.user?.campus_id || (auth.user?.role === 'student' ? auth.user.student_no : null) || '未登记')
 const route = useRoute()
 const restrictionsPanel = ref(null)
+const recordsPanel = ref(null)
 const {
   overview, creditLoading, creditError, creditHintOpen, creditChange,
   creditLogs, loadCredit, dispose: disposeCredit
 } = useProfileCredit({
   auth,
   getCreditOverview,
-  getRestrictionsPanel: () => restrictionsPanel.value,
+  getRestrictionsPanel: () => recordsPanel.value || restrictionsPanel.value,
   getStorage: () => (typeof sessionStorage !== 'undefined' ? sessionStorage : null),
   setTimeoutFn: (callback, delay) => setTimeout(callback, delay),
   clearTimeoutFn: timer => clearTimeout(timer)
@@ -121,7 +115,6 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   disposeCredit()
 })
-const { page, pages, pageItems } = usePagination(creditLogs, null)
 
 const profileTabs = [
   { key: 'restrictions', label: '预约状态', title: '预约状态与限制' },
@@ -192,55 +185,19 @@ watch(() => route.fullPath, () => {
 
     </div>
 
-    <div v-if="auth.isOrdinary" class="split-right profile-records">
-      <nav class="profile-tabs" role="tablist" aria-label="本人记录">
-        <button v-for="tab in profileTabs" :key="tab.key" type="button" role="tab" :aria-selected="profileTab===tab.key" :class="{active:profileTab===tab.key}" :title="tab.title" @click="selectProfileTab(tab.key)">{{tab.label}}</button>
-      </nav>
-      <RestrictionsPanel v-if="mountedProfileTabs.has('restrictions')" v-show="profileTab==='restrictions'" ref="restrictionsPanel" />
-      <ViolationsPanel v-if="mountedProfileTabs.has('violations')" v-show="profileTab==='violations'" />
-      <AppealsPanel v-if="mountedProfileTabs.has('appeals')" v-show="profileTab==='appeals'" />
-      <RemindersPanel v-if="mountedProfileTabs.has('reminders')" v-show="profileTab==='reminders'" />
-      <section v-if="mountedProfileTabs.has('credit')" v-show="profileTab==='credit'" class="card">
-        <div class="card-title-row">
-          <h3>信誉分变动记录</h3>
-          <SButton v-if="!creditError" size="sm" :loading="creditLoading" @click="loadCredit()">刷新</SButton>
-        </div>
-        <p v-if="creditLoading" role="status">正在加载信誉分记录…</p>
-        <SBanner v-else-if="creditError" type="error" title="暂时无法加载信誉分记录">
-          <SButton size="sm" @click="loadCredit()">重新加载</SButton>
-        </SBanner>
-        <div v-if="creditLogs.length" v-list-motion="pageItems.map(row => row.recordKey).join()" class="table-wrap">
-          <div class="table-scroll" tabindex="0" aria-label="信誉分变动记录，可左右滑动">
-            <table class="table credit-table">
-              <thead>
-                <tr>
-                  <th style="width:180px">时间</th>
-                  <th style="width:100px">变动</th>
-                  <th style="width:110px">变动后分数</th>
-                  <th style="min-width:220px">事由</th>
-                  <th style="width:110px">关联记录</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in pageItems" :key="row.recordKey">
-                  <td class="num">{{ formatCampusDateTime(row.created_at) }}</td>
-                  <td>
-                    <span :class="{ up: row.delta > 0, down: row.delta < 0 }">
-                      {{ row.delta > 0 ? '+' + row.delta : row.delta }}
-                    </span>
-                  </td>
-                  <td class="num">{{ row.score_after ?? '—' }}</td>
-                  <td><span v-if="row.historical" class="muted">历史 · </span>{{ row.reason }}</td>
-                  <td class="num">{{ row.violation_id ? '违规 #' + row.violation_id : row.reservation_id ? '预约 #' + row.reservation_id : '—' }}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-        <SEmpty v-else-if="!creditLoading && !creditError && overview" description="尚无信誉分变动记录" />
-        <SPagination v-model="page" :pages="pages" :total="creditLogs.length" />
-      </section>
-    </div>
+    <ProfileRecordsPanel
+      v-if="auth.isOrdinary"
+      ref="recordsPanel"
+      :tabs="profileTabs"
+      :active-tab="profileTab"
+      :mounted-tabs="mountedProfileTabs"
+      :credit-logs="creditLogs"
+      :overview="overview"
+      :credit-loading="creditLoading"
+      :credit-error="creditError"
+      @select-tab="selectProfileTab"
+      @refresh-credit="loadCredit()"
+    />
     </div>
     <ProfilePasswordDialog
       v-model="passwordDialog"
@@ -256,25 +213,6 @@ watch(() => route.fullPath, () => {
 <style scoped>
 .profile-combined { display: flex; flex-direction: column; gap: 0; }
 @media (max-width: 900px) { .profile-combined { grid-template-columns: 1fr; } }
-.profile-records { display: flex; flex-direction: column; gap: 16px; }
-.profile-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); }
-.profile-tabs button {
-  all: unset;
-  flex: 1 1 0;
-  box-sizing: border-box;
-  text-align: center;
-  padding: 9px 12px;
-  border-radius: var(--r-md);
-  color: var(--text-2);
-  font-size: 13px;
-  cursor: pointer;
-  white-space: nowrap;
-}
-.profile-tabs button:hover { background: var(--surface-2); color: var(--text-1); }
-.profile-tabs button.active { background: var(--primary-weak); color: var(--primary-active); font-weight: 600; }
-
-.credit-table { min-width: 640px; }
-
 .info-row {
   display: flex;
   justify-content: space-between;
@@ -289,6 +227,4 @@ watch(() => route.fullPath, () => {
 .info-value.status-off { color: var(--red-strong); }
 .info-row b.status-off { color: var(--red-strong); }
 
-.up   { color: var(--green-strong); font-weight: 700; font-variant-numeric: tabular-nums; }
-.down { color: var(--red-strong); font-weight: 700; font-variant-numeric: tabular-nums; }
 </style>
