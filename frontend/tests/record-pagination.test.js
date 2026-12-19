@@ -8,11 +8,12 @@ import * as campusDateTime from '../src/composables/campusDateTime.js'
 import {violationLabels} from '../src/composables/recordLabels.js'
 import * as complaintForm from '../src/composables/complaintForm.js'
 import * as complaintVisibility from '../src/composables/complaintVisibility.js'
+import * as complaintFormLogic from '../src/composables/useComplaintForm.js'
 import { useEvidenceUploadQueue } from '../src/composables/useEvidenceUploadQueue.js'
 import {validEligibility,eligibilityText,restrictionStatuses,restrictionPayload,offsetInstant} from '../src/composables/restrictionForm.js'
 const rows=(start,count)=>Array.from({length:count},(_,n)=>({id:start+n,status:'active',type:'no_show',source:'automatic',reason:'工程记录'+(start+n)}))
 const envelope=(items,query,total=45)=>({items,total,page:query.page,page_size:query.page_size,server_now:'2026-10-30T20:00+08:00'})
-async function component(file,mocks,exports,extra={}){const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],cleanup=[],context=vm.createContext({defineProps:()=>({autoLoad:false}),defineExpose(){},crypto,...extra}),module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context});await module.link(specifier=>{const values=mocks[specifier]||(specifier==='vue'?{...vue,onMounted(){},watch(){},onBeforeUnmount:fn=>cleanup.push(fn)}:specifier.endsWith('/recordPage.js')?records:specifier.endsWith('/campusDateTime.js')?campusDateTime:specifier.endsWith('/recordLabels.js')?{violationLabels}:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context})});await module.evaluate();return {...module.namespace,cleanup}}
+async function component(file,mocks,exports,extra={}){const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],cleanup=[],context=vm.createContext({defineProps:()=>({autoLoad:false}),defineExpose(){},crypto,...extra}),module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context});await module.link(specifier=>{const values=mocks[specifier]||(specifier==='vue'?{...vue,onMounted(){},watch(){},onBeforeUnmount:fn=>cleanup.push(fn)}:specifier.endsWith('/recordPage.js')?records:specifier.endsWith('/campusDateTime.js')?campusDateTime:specifier.endsWith('/recordLabels.js')?{violationLabels}:specifier.endsWith('.vue')?{default:{}}:specifier.endsWith('/useComplaintForm.js')?complaintFormLogic:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context})});await module.evaluate();return {...module.namespace,cleanup}}
 test('record filters keep exact domain fields and admin user scope; normalized requests always include real server page',()=>{
  for(const domain of ['reservation','violation','restriction','complaint','appeal']){const own=records.recordFields(domain),admin=records.recordFields(domain,true);assert.equal(own.some(f=>f.key==='user_id'),false);assert.equal(admin.some(f=>f.key==='user_id'),true);assert.ok(own.some(f=>f.key==='date_from'));assert.ok(own.some(f=>f.key==='date_to'))}
  assert.deepEqual(records.recordQuery({date_from:'2026-10-01',date_to:'2026-10-30',room_id:'2',seat_no:' A-01 ',status:'completed',record_type:'usage'},2),{page:2,page_size:10,date_from:'2026-10-01',date_to:'2026-10-30',room_id:2,seat_no:'A-01',status:'completed',record_type:'usage'})
@@ -106,7 +107,7 @@ test('administrator reservation filters use named options and a completed reserv
 })
 
 test('complaint reservation picker requests the first five reservations and keeps entry context read-only', async () => {
-  const complaint = (await Promise.all(['../src/components/ComplaintForm.vue','../src/components/ComplaintLocationFields.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
+  const complaint = (await Promise.all(['../src/components/ComplaintForm.vue','../src/components/ComplaintLocationFields.vue','../src/composables/useComplaintForm.js'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.match(complaint, /recentChoicesQuery = \{ page: 1, page_size: 5 \}/)
   assert.match(complaint, /listMyReservations\(recentChoicesQuery\)/)
   assert.match(complaint, /getReservation\(id\)/)

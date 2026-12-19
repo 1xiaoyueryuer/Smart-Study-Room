@@ -1,13 +1,13 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { createComplaint, getComplaint, getComplaintAttachment, getComplaintRoomSeats, uploadComplaintAttachment } from '../api/complaint'
 import { getRooms } from '../api/room'
 import { getReservation, listMyReservations } from '../api/reservation'
-import { complaintTypes, complaintStatuses, reservationStatuses, positiveId, complaintNumber, complaintPayload, validateEvidenceFile, serviceKinds, faultTypes, impactScopes, safetyRisks, otherRequestTypes, repairPriority, repairPriorityText } from '../composables/complaintForm.js'
+import { complaintStatuses, reservationStatuses, complaintNumber } from '../composables/complaintForm.js'
 import { checkinDeadlineOf } from '../composables/checkinDeadline.js'
-import { complaintVisibilityPayload } from '../composables/complaintVisibility.js'
+import { useEvidenceUploadQueue } from '../composables/useEvidenceUploadQueue.js'
+import { useComplaintForm } from '../composables/useComplaintForm.js'
 import EvidenceUploadQueue from './EvidenceUploadQueue.vue'
-import {useEvidenceUploadQueue} from '../composables/useEvidenceUploadQueue.js'
 import ComplaintRecord from './ComplaintRecord.vue'
 import ComplaintVisibilityFields from './ComplaintVisibilityFields.vue'
 import ComplaintSeatPicker from './ComplaintSeatPicker.vue'
@@ -18,204 +18,45 @@ import SSelect from './ui/SSelect.vue'
 import SButton from './ui/SButton.vue'
 import SCheckbox from './ui/SCheckbox.vue'
 import SBanner from './ui/SBanner.vue'
-import { validRecordPage } from '../composables/recordPage.js'
 
-const recentChoicesQuery = { page: 1, page_size: 5 }
-const props = defineProps({ initialType:{type:String,default:'service'}, initialReservationId:{type:[String,Number],default:null} })
+const props = defineProps({ initialType: { type: String, default: 'service' }, initialReservationId: { type: [String, Number], default: null } })
 const emit = defineEmits(['created'])
-const type=ref('service'), description=ref(''), reservationId=ref(null), roomId=ref(null), context=ref(null)
-const serviceKind=ref('facility'), repair=ref({faultType:'', impactScope:'', safetyRisk:''}), unsafeArea=ref(''), otherRequestType=ref('')
-const customRequestType = ref('')
-const customType = '__custom__'
-const rooms=ref([]), choices=ref([]), roomsError=ref(''), choicesError=ref(''), contextError=ref(''), contextLoading=ref(false), roomsLoading=ref(false), choicesLoading=ref(false)
-const choosingReservation = ref(false)
-const reservationFromEntry = computed(() => props.initialReservationId != null && props.initialReservationId !== '')
-const useReservation = computed(() => type.value === 'occupation')
-const selectedVisibility = ref(null), publicSummary = ref(''), publicDetails = ref(''), previewOpen = ref(false)
-const publicPhotoIds = ref([])
-const visibility = computed(() => selectedVisibility.value ?? (useReservation.value ? 'private' : 'campus'))
-const previewRoom = computed(() => useReservation.value ? context.value?.room_name : rooms.value.find(room => room.id === roomId.value)?.name)
-const previewCategory = computed(() => useReservation.value ? 'occupation' :
-  serviceKind.value === 'facility' ? 'facility_repair' : 'other_service')
-const roomSeats = ref([]), selectedSeat = ref(null), seatDialog = ref(false)
-const seatsLoading = ref(false), seatsError = ref('')
-const seatColumns = computed(() => Math.max(1, ...roomSeats.value.map(seat => seat.col_no)))
-const submitting=ref(false), uncertain=ref(false), error=ref(''), receipt=ref(null), record=ref(null), reading=ref(false), readError=ref('')
-const locked=computed(()=>submitting.value || uncertain.value || !!receipt.value)
-defineExpose({targetReadBlocked:computed(()=>submitting.value||uncertain.value||reading.value||uploading.value)})
-const typeOptions=Object.entries(complaintTypes).map(([value,label])=>({value,label}))
-const serviceKindOptions=Object.entries(serviceKinds).map(([value,label])=>({value,label}))
-const faultTypeOptions=faultTypes.map(value=>({value,label:value}))
-const impactOptions=impactScopes
-const safetyOptions=safetyRisks.map(option=>option.value==='yes'?{...option,label:'存在安全风险'}:option)
-const unsafeAreaOptions=[{value:'',label:'请选择区域安全情况'},{value:'no',label:'区域仍可安全使用'},{value:'yes',label:'区域无法安全使用'}]
-const otherRequestOptions = [
-  ...otherRequestTypes.map(value => ({ value, label: value })),
-  { value: customType, label: '填写其他类型' }
-]
-const priorityPreview=computed(()=>repairPriority({...repair.value,unsafeArea:unsafeArea.value}))
-const priorityPreviewText=computed(()=>repairPriorityText(priorityPreview.value).replace(/^\d级 · /, ''))
-const pendingCheckin = computed(() => type.value === 'occupation' && context.value?.status === 'pending' ? checkinDeadlineOf(context.value) : null)
-const roomOptions=computed(()=>[{value:null,label:'请选择关联空间'},...rooms.value.map(room=>({value:room.id,label:`${room.name} · ${room.building || '楼栋未登记'} · ${room.floor || '楼层未登记'}`}))])
-let alive=true, choicesSequence=0, contextSequence=0, readSequence=0, seatSequence=0, scope=0, frozenBody=null, fingerprint=''
-const queue=useEvidenceUploadQueue({uploadFile:uploadComplaintAttachment,isLocked:()=>locked.value,isActive:()=>alive,setError:text=>{error.value=text},validateFile:validateEvidenceFile,newKey:()=>crypto.randomUUID(),trackExpiry:true})
-const {items,uploading,expiredCount,uploadItem,selectFiles,removeItem}=queue
-const currentPhotos = computed(() => items.value.filter(item => item.phase !== 'expired'))
-const hasUnfinishedPhotos = computed(() => currentPhotos.value.some(item => item.phase !== 'uploaded'))
-const uploadedPhotoIds = computed(() => items.value.filter(item => item.phase === 'uploaded').map(item => item.metadata.id))
-const selectedPublicPhotoIds = computed(() => uploadedPhotoIds.value.filter(id => publicPhotoIds.value.includes(id)))
+const {
+  type, description, reservationId, roomId, context,
+  serviceKind, repair, unsafeArea, otherRequestType, customRequestType, customType,
+  rooms, choices, roomsError, choicesError, contextError, contextLoading, roomsLoading, choicesLoading,
+  choosingReservation, reservationFromEntry, useReservation,
+  selectedVisibility, publicSummary, publicDetails, previewOpen, publicPhotoIds, visibility, previewRoom, previewCategory,
+  roomSeats, selectedSeat, seatDialog, seatsLoading, seatsError, seatColumns,
+  submitting, uncertain, error, receipt, record, reading, readError, locked, targetReadBlocked,
+  typeOptions, serviceKindOptions, faultTypeOptions, impactOptions, safetyOptions, unsafeAreaOptions, otherRequestOptions,
+  priorityPreview, priorityPreviewText, pendingCheckin, roomOptions,
+  items, uploading, expiredCount, uploadItem, selectFiles, removeItem,
+  currentPhotos, hasUnfinishedPhotos, uploadedPhotoIds, selectedPublicPhotoIds,
+  togglePublicPhoto, loadRooms, changeRoom, openSeatDialog, chooseSeat, reservationSlot,
+  loadChoices, changeReservation, selectReservation, changeType, refreshCreated, submit,
+  confirmSubmission, reset, applyInitial, dispose
+} = useComplaintForm({
+  props,
+  emit,
+  createComplaint,
+  getComplaint,
+  getComplaintAttachment,
+  getComplaintRoomSeats,
+  uploadComplaintAttachment,
+  getRooms,
+  getReservation,
+  listMyReservations,
+  checkinDeadlineOf,
+  useEvidenceUploadQueue,
+  crypto
+})
+
+defineExpose({ targetReadBlocked })
 watch(uploadedPhotoIds, () => { publicPhotoIds.value = selectedPublicPhotoIds.value })
-
-function togglePublicPhoto(id, selected) {
-  publicPhotoIds.value = selected ? [...publicPhotoIds.value, id] : publicPhotoIds.value.filter(value => value !== id)
-}
-async function loadRooms() {roomsLoading.value=true;try{const response=await getRooms();if(alive){rooms.value=response.data;roomsError.value=''}}catch(failure){if(alive)roomsError.value=failure.message}finally{if(alive)roomsLoading.value=false}}
-function changeRoom(value) {
-  roomId.value = value
-  selectedSeat.value = null
-  seatSequence++
-  seatDialog.value = false
-}
-async function openSeatDialog() {
-  if (!roomId.value || locked.value) return
-  const ticket = ++seatSequence
-  seatDialog.value = true
-  seatsLoading.value = true
-  seatsError.value = ''
-  roomSeats.value = []
-  try {
-    const { data } = await getComplaintRoomSeats(roomId.value)
-    if (!Array.isArray(data)) throw new Error('座位图暂不可用')
-    if (alive && ticket === seatSequence) roomSeats.value = data
-  } catch {
-    if (alive && ticket === seatSequence) seatsError.value = '暂时无法打开座位图。'
-  } finally {
-    if (alive && ticket === seatSequence) seatsLoading.value = false
-  }
-}
-function chooseSeat(seat) {
-  if (locked.value) return
-  selectedSeat.value = seat
-  seatDialog.value = false
-}
-function reservationSlot(row) {
-  return `${row.res_date} ${row.start_time.slice(0, 5)}–${row.end_time.slice(0, 5)}`
-}
-async function loadChoices() {
-  if (locked.value || reservationFromEntry.value) return
-  const ticket = ++choicesSequence
-  choicesLoading.value = true
-  choicesError.value = ''
-  try {
-    const { data } = await listMyReservations(recentChoicesQuery)
-    if (!alive || ticket !== choicesSequence) return
-    if (!validRecordPage(data, recentChoicesQuery)) throw new Error('预约列表暂时无法加载')
-    choices.value = data.items
-  } catch {
-    if (alive && ticket === choicesSequence) choicesError.value = '暂时无法加载最近预约。'
-  } finally {
-    if (alive && ticket === choicesSequence) choicesLoading.value = false
-  }
-}
-
-function changeReservation() {
-  choosingReservation.value = true
-  void loadChoices()
-}
-
-async function selectReservation(value) {
-  if(locked.value) return
-  const ticket=++contextSequence
-  choosingReservation.value = false
-  reservationId.value=value;context.value=null;contextError.value='';contextLoading.value=false
-  let id
-  try{id=positiveId(value)}catch{contextError.value='找不到这笔预约，请从我的预约重新进入。';return}
-  if(!id)return
-  reservationId.value=id
-  contextLoading.value=true
-  try{const response=await getReservation(id);if(alive&&ticket===contextSequence){if(response.data?.id!==id)throw new Error('预约上下文返回不完整');context.value=response.data}}
-  catch(failure){if(alive&&ticket===contextSequence)contextError.value=failure.status===403?'只能为本人预约发起求助。':failure.status===404?'找不到这笔预约，请从我的预约重新进入。':'暂时无法加载这笔预约。'}
-  finally{if(alive&&ticket===contextSequence)contextLoading.value=false}
-}
-function changeType(value) {
-  if (locked.value || reservationFromEntry.value) return
-  type.value = value
-  void selectReservation(null)
-  if (useReservation.value) changeReservation()
-  else { choicesSequence++; choicesLoading.value = false }
-}
-async function refreshCreated() {
-  if(!receipt.value)return
-  const ticket=++readSequence,id=receipt.value.id
-  reading.value=true;readError.value=''
-  try{const response=await getComplaint(id);if(alive&&ticket===readSequence){if(response.data?.id!==id||!Array.isArray(response.data?.attachments)||!Array.isArray(response.data?.events))throw new Error('详情返回不完整');record.value=response.data}}
-  catch{if(alive&&ticket===readSequence)readError.value='求助已提交，暂时无法加载详情。'}
-  finally{if(alive&&ticket===readSequence)reading.value=false}
-}
-async function submit({ confirmed = false } = {}) {
-  if(submitting.value||uploading.value||receipt.value)return
-  error.value=''
-  if(!uncertain.value){
-    try{
-      queue.refreshExpiry()
-      if(contextLoading.value||contextError.value)throw new Error(contextError.value || '正在加载预约，请稍后提交。')
-      const requestType = otherRequestType.value === customType ? customRequestType.value : otherRequestType.value
-      const body=complaintPayload({type:type.value,description:description.value,reservationId:useReservation.value?reservationId.value:null,roomId:roomId.value,seatId:selectedSeat.value?.id,items:currentPhotos.value,context:context.value,serviceKind:serviceKind.value,repair:repair.value,unsafeArea:unsafeArea.value,otherRequestType:requestType})
-      Object.assign(body, complaintVisibilityPayload(visibility.value, publicSummary.value, publicDetails.value, selectedPublicPhotoIds.value))
-      if (body.visibility === 'campus' && !confirmed) {
-        previewOpen.value = true
-        return
-      }
-      const signature=JSON.stringify(body)
-      if(!frozenBody||signature!==fingerprint){frozenBody={...body,operation_id:crypto.randomUUID()};fingerprint=signature}
-    }catch(failure){error.value=failure.message;return}
-  }
-  const ticket=scope
-  submitting.value=true
-  try{
-    const response=await createComplaint(JSON.parse(JSON.stringify(frozenBody)))
-    if(!alive||ticket!==scope)return
-    const value=response.data
-    if(!Number.isSafeInteger(value?.id) || value.id<=0 || value.operation_id!==frozenBody.operation_id || !(value.status==='submitted' || (value.replayed===true && Object.hasOwn(complaintStatuses,value.status))) || !Array.isArray(value.attachments) || !Array.isArray(value.events) || value.attachment_count!==frozenBody.attachment_ids.length || value.attachments.length!==frozenBody.attachment_ids.length || value.attachments.some(item=>!frozenBody.attachment_ids.includes(item.id)))throw new Error('提交回执不完整，结果需以原操作ID核对')
-    uncertain.value=false;receipt.value=value;record.value=null
-    emit('created',value.id)
-    await refreshCreated()
-  } catch (failure) {
-    if (!alive || ticket !== scope) return
-    uncertain.value = failure.status == null || failure.status === 408 || failure.status >= 500
-    if (uncertain.value) {
-      error.value = '暂时无法确认是否已提交。你的文字和图片已保留。'
-    } else if ([404, 409].includes(failure.status) && frozenBody.attachment_ids.length) {
-      const expired = expiredCount.value
-      await queue.checkAvailablePhotos(getComplaintAttachment)
-      if (!alive || ticket !== scope) return
-      error.value = expiredCount.value > expired ? '有照片已失效，可以重新上传，也可以直接提交其余内容。' : '这次求助未提交，请核对预约和照片后重试。'
-    } else {
-      error.value = failure.status === 403 && useReservation.value ? '只能为本人预约发起求助。' : failure.message
-    }
-  }
-  finally{if(alive&&ticket===scope)submitting.value=false}
-}
-function confirmSubmission() {
-  if (!previewOpen.value) return
-  previewOpen.value = false
-  return submit({ confirmed: true })
-}
-function reset() {if(submitting.value||uncertain.value)return;scope++;readSequence++;receipt.value=null;record.value=null;readError.value='';description.value='';selectedVisibility.value=null;publicSummary.value='';publicDetails.value='';publicPhotoIds.value=[];queue.reset();frozenBody=null;fingerprint='';error.value='';applyInitial()}
-function applyInitial() {
-  if(locked.value)return
-  scope++
-  choicesSequence++
-  choicesLoading.value = false
-  seatDialog.value = false
-  previewOpen.value = false
-  type.value = reservationFromEntry.value ? 'occupation' : props.initialType || 'service'
-  void selectReservation(reservationFromEntry.value ? props.initialReservationId : null)
-  if (useReservation.value && !reservationFromEntry.value) changeReservation()
-}
-watch(()=>[props.initialType,props.initialReservationId],applyInitial,{immediate:true})
-onMounted(()=>{void loadRooms()})
-onBeforeUnmount(()=>{queue.dispose();alive=false;scope++;choicesSequence++;contextSequence++;readSequence++;seatSequence++})
+watch(() => [props.initialType, props.initialReservationId], applyInitial, { immediate: true })
+onMounted(() => { void loadRooms() })
+onBeforeUnmount(dispose)
 </script>
 <template>
   <section class="card complaint-form">
