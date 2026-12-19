@@ -1,14 +1,14 @@
 <script setup>
-import { formatCampusDateTime } from '../composables/campusDateTime.js'
 import PageHelp from '../components/PageHelp.vue'
 import SAnimatedNumber from '../components/ui/SAnimatedNumber.vue'
 import {ref,computed,onMounted,nextTick,watch,onUnmounted} from 'vue'
 import * as echarts from 'echarts'
 import {getRooms} from '../api/room'
 import {getHeatmap,getOverview} from '../api/stats'
-import {statsQuery,validOverview,validHeatmap,usageHours,ratioText} from '../composables/statsForm.js'
+import {validOverview,ratioText} from '../composables/statsForm.js'
 import {overviewChartOptions,heatChartOption,roomBarOption} from '../composables/statsCharts.js'
 import {createStatsRefresh} from '../composables/statsRefresh.js'
+import {useAnalyticsQuery} from '../composables/useAnalyticsQuery.js'
 import {useThemeStore} from '../stores/theme'
 import SSelect from '../components/ui/SSelect.vue'
 import SDatePicker from '../components/ui/SDatePicker.vue'
@@ -18,33 +18,14 @@ import SButton from '../components/ui/SButton.vue'
 const themeStore=useThemeStore()
 const chartTab=ref('heat'),chartRoot=ref(null)
 const chartTabs=[{key:'heat',label:'座位热力图'},{key:'trend',label:'运营趋势'},{key:'rooms',label:'空间对比'},{key:'top',label:'热门座位'}]
-const rooms=ref([]),roomsError=ref(''),roomId=ref(null),date=ref(''),formError=ref('')
-const roomOptions=computed(()=>[{id:null,name:'全校'},...rooms.value])
-const overview=ref(null),heatmap=ref(null),overviewError=ref(''),heatError=ref('')
-const overviewLoading=ref(false),heatLoading=ref(false),attemptedQuery=ref(null),heatQuery=ref(null),statsVisible=ref(true)
-const heatApplicable=computed(()=>Boolean(attemptedQuery.value?.room_id))
 const heatEl=ref(null),trendEl=ref(null),peakEl=ref(null),topEl=ref(null),roomBarEl=ref(null)
 let heatChart,trendChart,peakChart,topChart,roomBarChart,resizeObserver
 const roomBars=ref([]),roomBarsLoading=ref(false),roomBarsError=ref('')
 let roomBarSequence=0
-let disposed=false,selectionSequence=0,roomsRequest=0,heatCompletion=Promise.resolve(null),autoDate=null
+let disposed=false
 const motionMedia=window.matchMedia('(prefers-reduced-motion: reduce)')
 const animateCharts=()=>!motionMedia.matches
 const CHART=computed(()=>{const dark=themeStore.isDark;return{axisLine:dark?'#33453a':'#d7cab2',splitLine:dark?'#24312a':'#efe7d8',label:dark?'#8d9c90':'#7b877d',title:dark?'#f1f5ee':'#4f5f54',tooltipBg:dark?'#1a241e':'#23372d',heatRange:dark?['#202c25','#7fb391']:['#f3ecdd','#2f5d46'],heatBorder:dark?'#1a241e':'#fffdf8'}})
-function roomName(id) {
- return id ? rooms.value.find(room=>room.id===id)?.name ?? `空间 #${id}` : '全校'
-}
-const scopeText=computed(()=>overview.value ? `${roomName(overview.value.scope.room_id)} · ${overview.value.scope.selected_date}` : '')
-const attemptedText=computed(()=>attemptedQuery.value ? `${roomName(attemptedQuery.value.room_id)} · ${attemptedQuery.value.date||'今天'}` : '')
-const heatAttemptedText=computed(()=>heatQuery.value?`${roomName(heatQuery.value.room_id)} · ${heatQuery.value.date}`:attemptedText.value)
-const dayMetrics=computed(()=>overview.value ? [
- {label:'新建预约',value:overview.value.day.created_count},
- {label:'取消预约',value:overview.value.day.cancelled_count},
- {label:'签到人次',value:overview.value.day.checkin_count},
- {label:'使用时长（人·小时）',text:usageHours(overview.value.day.usage_seconds).toFixed(2)},
- {label:'有效违规',value:overview.value.day.active_violation_count}
-] : [])
-function snapshotText(value){return value ? formatCampusDateTime(value) : '尚未读取'}
 function createChart(element,height=320){if(!element?.clientWidth)return null;return echarts.init(element,null,{width:element.clientWidth,height:element.clientHeight||height})}
 async function renderOverview(){
  const data=overview.value
@@ -67,6 +48,14 @@ async function renderHeatmap(){
  heatChart?.setOption(heatChartOption(data,CHART.value,animateCharts()),true)
  resizeAll()
 }
+const {
+ rooms,roomsError,roomOptions,roomId,date,formError,
+ overview,heatmap,overviewError,heatError,overviewLoading,heatLoading,
+ attemptedQuery,heatQuery,statsVisible,
+ scopeText,attemptedText,heatAttemptedText,dayMetrics,snapshotText,
+ statsRefresh,loadRooms,selectHeat,applyQuery,applyFilters,retryOverview,retryHeat,dispose:disposeAnalytics
+}=useAnalyticsQuery({getRooms,getOverview,getHeatmap,createStatsRefresh,renderOverview,renderHeatmap})
+const heatApplicable=computed(()=>Boolean(attemptedQuery.value?.room_id))
 async function loadRoomBars(){
  const sequence=++roomBarSequence
  const targets=(roomId.value?rooms.value.filter(room=>room.id===roomId.value):rooms.value.filter(room=>room.enabled!==false))
@@ -93,52 +82,12 @@ async function renderRoomBars(){
  roomBarChart.setOption(roomBarOption(roomBars.value,CHART.value,animateCharts()),true)
  resizeAll()
 }
-async function loadRooms(){
- const sequence=++roomsRequest;roomsError.value=''
- try{const response=await getRooms();if(disposed||sequence!==roomsRequest)return;rooms.value=response.data||[]}
- catch(error){if(!disposed&&sequence===roomsRequest)roomsError.value=error.message||'空间读取失败'}
-}
-function selectHeat(query){heatQuery.value=query?{...query}:null;heatCompletion=statsRefresh.select('heat',query,{refresh:false});return heatCompletion}
-const statsRefresh=createStatsRefresh({onVisibility:visible=>{statsVisible.value=visible},resources:{
- overview:{
-  read:query=>getOverview(query),
-  success:async(response,query)=>{
-   if(!validOverview(response.data,query))throw new Error('统计回执不完整或与查询不符，请重新读取')
-   overview.value=response.data
-   // An omitted date remains server-campus-today on later refreshes and midnight rollover.
-   if(!query.date){const selected=response.data.scope.selected_date;if(!date.value||date.value===autoDate)date.value=selected;autoDate=selected;if(query.room_id)selectHeat({...query,date:selected})}
-   await renderOverview();return response.data
-  },
-  failure:error=>{overviewError.value=error.message||'统计读取失败'},
-  loading:value=>{overviewLoading.value=value;if(value)overviewError.value=''}
- },
- heat:{
-  read:query=>getHeatmap(query.room_id,query.date),
-  success:async(response,query)=>{if(!validHeatmap(response.data,query))throw new Error('热力图回执不完整或与查询不符，请重新读取');heatmap.value=response.data;await renderHeatmap();return response.data},
-  failure:error=>{heatError.value=error.message||'热力图读取失败'},
-  loading:value=>{heatLoading.value=value;if(value)heatError.value=''}
- }
-}})
-async function applyQuery(query){
- const selection=++selectionSequence
- attemptedQuery.value={...query};overviewError.value='';heatError.value=''
- const completion=statsRefresh.select('overview',query)
- const initialHeat=selectHeat(query.room_id&&query.date?query:null)
- if(query.room_id&&query.date)await statsRefresh.refresh('heat')
- const result=await completion
- if(disposed||selection!==selectionSequence)return
- if(query.room_id&&!query.date&&result)await heatCompletion
- else await initialHeat
-}
-function applyFilters(){formError.value='';try{return applyQuery(statsQuery({room_id:roomId.value,date:date.value}))}catch(error){formError.value=error.message}}
-function retryOverview(){return statsRefresh.refresh('overview')}
-function retryHeat(){return statsRefresh.refresh('heat')}
 function resizeAll(){for(const chart of [heatChart,trendChart,peakChart,topChart,roomBarChart]){const element=chart?.getDom();if(element?.clientWidth&&element.clientHeight)chart.resize({width:element.clientWidth,height:element.clientHeight})}}
 function redraw(){renderOverview();renderHeatmap();if(chartTab.value==='rooms')loadRoomBars()}
 watch(()=>themeStore.resolvedTheme,redraw)
 watch(chartTab,async()=>{await nextTick();if(disposed)return;if(chartTab.value==='rooms')await loadRoomBars();await Promise.all([renderOverview(),renderHeatmap()]);if(!disposed)resizeAll()})
 onMounted(()=>{resizeObserver=new ResizeObserver(resizeAll);resizeObserver.observe(chartRoot.value);motionMedia.addEventListener('change',redraw);window.addEventListener('resize',resizeAll);loadRooms();applyQuery({});statsRefresh.start()})
-onUnmounted(()=>{disposed=true;++selectionSequence;++roomsRequest;++roomBarSequence;statsRefresh.stop();resizeObserver?.disconnect();motionMedia.removeEventListener('change',redraw);window.removeEventListener('resize',resizeAll);for(const chart of [heatChart,trendChart,peakChart,topChart,roomBarChart])chart?.dispose()})
+onUnmounted(()=>{disposed=true;++roomBarSequence;disposeAnalytics();resizeObserver?.disconnect();motionMedia.removeEventListener('change',redraw);window.removeEventListener('resize',resizeAll);for(const chart of [heatChart,trendChart,peakChart,topChart,roomBarChart])chart?.dispose()})
 </script>
 
 <template>
