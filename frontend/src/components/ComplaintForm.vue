@@ -10,12 +10,13 @@ import EvidenceUploadQueue from './EvidenceUploadQueue.vue'
 import {useEvidenceUploadQueue} from '../composables/useEvidenceUploadQueue.js'
 import ComplaintRecord from './ComplaintRecord.vue'
 import ComplaintVisibilityFields from './ComplaintVisibilityFields.vue'
+import ComplaintSeatPicker from './ComplaintSeatPicker.vue'
+import ComplaintReceiptPanel from './ComplaintReceiptPanel.vue'
 import SInput from './ui/SInput.vue'
 import SSelect from './ui/SSelect.vue'
 import SButton from './ui/SButton.vue'
 import SCheckbox from './ui/SCheckbox.vue'
 import SBanner from './ui/SBanner.vue'
-import SDialog from './ui/SDialog.vue'
 import { validRecordPage } from '../composables/recordPage.js'
 
 const recentChoicesQuery = { page: 1, page_size: 5 }
@@ -305,29 +306,29 @@ onBeforeUnmount(()=>{queue.dispose();alive=false;scope++;choicesSequence++;conte
       </form>
     </template>
     <template v-else>
-      <SBanner type="success" :title="`${complaintNumber(receipt.id)} 已提交，${complaintStatuses[receipt.status] || receipt.status}`" />
-      <SBanner v-if="pendingCheckin" type="info" :title="`请于 ${pendingCheckin.text} 前签到`">
-        <RouterLink :to="{ name: 'checkin', params: { id: context.id } }">前往签到</RouterLink>
-      </SBanner>
-      <p v-if="reading" role="status">正在加载详情…</p>
-      <SBanner v-if="readError" type="error" :title="readError"><SButton :loading="reading" @click="refreshCreated">重新加载详情</SButton></SBanner>
-      <ComplaintRecord :record="record || receipt" compact />
-      <div class="actions">
-        <RouterLink :to="`/complaints/${receipt.id}`">查看处理进度</RouterLink>
-        <SButton :disabled="reading" @click="reset">新建求助</SButton>
-      </div>
+      <ComplaintReceiptPanel
+        :receipt="receipt"
+        :record="record"
+        :reading="reading"
+        :read-error="readError"
+        :pending-checkin="pendingCheckin"
+        :context-id="context?.id"
+        :complaint-number="complaintNumber"
+        :complaint-statuses="complaintStatuses"
+        @reload="refreshCreated"
+        @reset="reset"
+      />
     </template>
-    <SDialog v-model="seatDialog" title="选择问题所在座位" width="640px">
-      <p v-if="seatsLoading" role="status">正在加载座位图…</p>
-      <SBanner v-else-if="seatsError" type="error" :title="seatsError"><SButton size="sm" @click="openSeatDialog">重试</SButton></SBanner>
-      <div v-else-if="roomSeats.length" class="location-map-scroll">
-        <div class="location-map" :style="{ '--seat-columns': seatColumns }" aria-label="房间座位图">
-          <SButton v-for="seat in roomSeats" :key="seat.id" size="sm" :variant="selectedSeat?.id === seat.id ? 'primary' : 'secondary'"
-            :aria-label="`座位 ${seat.seat_no}`" :aria-pressed="selectedSeat?.id === seat.id" :style="{ gridRow: seat.row_no, gridColumn: seat.col_no }" @click="chooseSeat(seat)">{{ seat.seat_no }}</SButton>
-        </div>
-      </div>
-      <p v-else class="muted">该空间没有可选座位。</p>
-    </SDialog>
+    <ComplaintSeatPicker
+      v-model="seatDialog"
+      :loading="seatsLoading"
+      :error="seatsError"
+      :seats="roomSeats"
+      :selected-seat="selectedSeat"
+      :columns="seatColumns"
+      @retry="openSeatDialog"
+      @choose="chooseSeat"
+    />
   </section>
 </template>
 <style scoped>.complaint-form,.fields{display:grid;gap:14px;min-width:0}.fields label{display:grid;gap:7px;font-size:var(--fs-caption)}.fields input[type=file]{max-width:100%;min-width:0}.context,.file-item{padding:12px;background:var(--surface-2);border-radius:var(--r-md);overflow-wrap:anywhere}.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -339,8 +340,6 @@ onBeforeUnmount(()=>{queue.dispose();alive=false;scope++;choicesSequence++;conte
 .reservation-context p{margin:4px 0 0}
 .reservation-select{justify-self:start}
 .submit-actions{display:grid;gap:6px}
-.location-map-scroll{overflow:auto}
-.location-map{display:grid;grid-template-columns:repeat(var(--seat-columns),minmax(52px,1fr));gap:8px;padding:4px;min-width:max-content}
 .reservation-choice{justify-content:flex-start;text-align:left;white-space:normal;height:auto;min-height:28px;padding-block:5px}
 .form-link{color:var(--primary);text-decoration:none;font-weight:600}
 .form-link:hover,.form-link:focus-visible{text-decoration:underline}
