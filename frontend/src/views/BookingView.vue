@@ -1,5 +1,5 @@
 <script setup>
-import { h, ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { onBeforeRouteUpdate, useRoute } from 'vue-router'
 import SeatExplorer from '../components/seat3d/SeatExplorer.vue'
 import BookingConfirmationSummary from '../components/BookingConfirmationSummary.vue'
@@ -8,8 +8,7 @@ import { getRooms } from '../api/room'
 import { createReservation, getBookingPolicy } from '../api/reservation'
 import { getAvailability } from '../api/availability'
 import { getBookingEligibility } from '../api/restriction'
-import { validateWindowSlot } from '../composables/availabilitySelection.js'
-import { bookingRestrictionDetails, validEligibility } from '../composables/restrictionForm.js'
+import { validEligibility } from '../composables/restrictionForm.js'
 import BookingRestrictionNotice from '../components/BookingRestrictionNotice.vue'
 import BookingLocationBar from '../components/BookingLocationBar.vue'
 import BookingFilterPanel from '../components/BookingFilterPanel.vue'
@@ -18,6 +17,7 @@ import { useBookingEligibility } from '../composables/useBookingEligibility.js'
 import { useBookingSeatQuery } from '../composables/useBookingSeatQuery.js'
 import { useBookingLocation } from '../composables/useBookingLocation.js'
 import { useBookingSeatPresentation } from '../composables/useBookingSeatPresentation.js'
+import { useBookingSubmission } from '../composables/useBookingSubmission.js'
 import SButton from '../components/ui/SButton.vue'
 import SDialog from '../components/ui/SDialog.vue'
 import RoomReviewsView from './RoomReviewsView.vue'
@@ -32,7 +32,7 @@ const submitting = ref(false)
 const strategy = ref('duration'), durationInput = ref(''), searchStart = ref('')
 const hasSearchInputs = computed(() => Boolean(searchStart.value.trim() && durationInput.value.trim()))
 let alive = true, policyRequest = 0
-const policy = ref(null), policyLoading = ref(false), policyError = ref(''), bookingError = ref('')
+const policy = ref(null), policyLoading = ref(false), policyError = ref('')
 let seatQuery
 const locationState = useBookingLocation({
   route,
@@ -63,7 +63,6 @@ const maxLearningDuration = maxDurationHours * 60
 const durationHourOptions = Array.from({ length: maxDurationHours + 1 }, (_, index) => timePart(index))
 const lastDurationHour = timePart(maxDurationHours)
 const presentation = ref('map')
-const checkBookingResult = ref(false)
 const eligibilityState = useBookingEligibility({
   getBookingEligibility,
   validEligibility,
@@ -163,6 +162,16 @@ function validateSearchCriteria() {
 const seatPanel = ref(null)
 const seatCard = computed(() => seatPanel.value?.seatCard || seatPanel.value?.$el || null)
 const explorer = ref(null)
+const { bookingError, checkBookingResult, confirmBooking } = useBookingSubmission({
+  isAlive: () => alive,
+  policy, room, selected, selectedWindow, availability, date, start, end,
+  submitting, eligibilityLoading, restricted, queryDirty, loading, mapError,
+  hasWindows, validateSearchCriteria, loadPolicy, createReservation,
+  confirmDialog, message, clearSelection, currentQueryMatches, loadAvailability,
+  restrictionFailure,
+  ConfirmationSummary: BookingConfirmationSummary,
+  getExplorer: () => explorer.value
+})
 function open3D() {
   if (submitting.value || !room.value || loading.value || mapError.value || !seats.value.length) return
   hoverTip.value = null
@@ -181,56 +190,6 @@ function onSeatClick(s) {
   selected.value = s
   const first = s.matching_windows?.[0] || s.available_windows?.[0]
   if (first) chooseWindow(first)
-}
-
-async function confirmBooking() {
-  const selectedSeat = selected.value
-  if (eligibilityLoading.value || restricted.value || queryDirty.value || !policy.value || !room.value?.enabled || !selectedSeat || submitting.value || loading.value || mapError.value || !selectedWindow.value || selectedSeat.status !== 'available' || !hasWindows(selectedSeat)) return
-  if (selectedWindow.value.seat_id !== selectedSeat.id || selectedWindow.value.room_id !== room.value.id) {
-    checkBookingResult.value = false
-    bookingError.value = '这个座位已不能预约，请重新选座。'
-    return
-  }
-  const { startTime, learningMinutes } = validateSearchCriteria()
-  const attempt = {room_id:room.value.id, seat_id:selectedSeat.id, date:date.value, start_time:start.value, end_time:end.value, filter_start_time:startTime, learning_minutes:learningMinutes, room_name:room.value.name, seat_no:selectedSeat.seat_no, window:{...selectedWindow.value}, computed_at:availability.value?.computed_at, strategy:availability.value?.strategy, required_minutes:availability.value?.required_minutes}
-  submitting.value = true
-  bookingError.value = ''; restrictionFailure.value = null
-  checkBookingResult.value = false
-  let reservationRequested = false
-  try {
-    try {
-      const minutes = validateWindowSlot(policy.value,attempt.date,attempt.start_time,attempt.end_time,attempt.window)
-      await confirmDialog(h(BookingConfirmationSummary, {
-        roomName: attempt.room_name,
-        seatNo: attempt.seat_no,
-        date: attempt.date,
-        start: attempt.start_time,
-        end: attempt.end_time,
-        minutes
-      }), '预约确认', { confirmButtonText: '确认预约', cancelButtonText: '再想想' })
-    } catch (failure) {
-      if (failure?.message) bookingError.value = failure.message
-      return
-    }
-    if (!alive || !await loadPolicy(false)) return
-    validateWindowSlot(policy.value,attempt.date,attempt.start_time,attempt.end_time,attempt.window)
-    reservationRequested = true
-    const response = await createReservation({ seat_id:attempt.seat_id,date:attempt.date,start_time:attempt.start_time,end_time:attempt.end_time })
-    if (!alive) return
-    message.success(`预约成功：${response.data.room_name} ${response.data.seat_no}`)
-    clearSelection()
-    if (currentQueryMatches({room_id:attempt.room_id,date:attempt.date,strategy:attempt.strategy,filter_start_time:attempt.filter_start_time,learning_minutes:attempt.learning_minutes})) await loadAvailability()
-    explorer.value?.close()
-  } catch (failure) {
-    if (!alive) return
-    restrictionFailure.value = bookingRestrictionDetails(failure)
-    const outcomeUnknown = reservationRequested && (failure.status == null || failure.status === 408 || failure.status >= 500)
-    const ownConflict = failure.status === 409 && failure.message === '您在同一时段已有其他预约'
-    checkBookingResult.value = outcomeUnknown || ownConflict
-    bookingError.value = restrictionFailure.value ? '' : outcomeUnknown ? '暂时无法确认预约结果。请先查看我的预约。' : failure.message
-    if (outcomeUnknown) clearSelection()
-    if (currentQueryMatches({room_id:attempt.room_id,date:attempt.date,strategy:attempt.strategy,filter_start_time:attempt.filter_start_time,learning_minutes:attempt.learning_minutes})) await loadAvailability(!outcomeUnknown)
-  } finally { if (alive) submitting.value = false }
 }
 
 onBeforeUnmount(() => {
