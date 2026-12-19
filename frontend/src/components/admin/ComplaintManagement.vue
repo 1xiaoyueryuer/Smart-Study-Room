@@ -8,6 +8,7 @@ import { complaintStatuses, verificationOutcomes, complaintDisplayType, complain
 import { confirmDialog } from '../ui/feedback'
 import { useServiceTargetClock } from '../../composables/useServiceTargetClock.js'
 import ServiceTargetSummary from '../ServiceTargetSummary.vue'
+import ComplaintAdminList from './ComplaintAdminList.vue'
 import SSelect from '../ui/SSelect.vue'
 import SInput from '../ui/SInput.vue'
 import SButton from '../ui/SButton.vue'
@@ -30,6 +31,7 @@ const filters=ref(defaultFilters()),appliedFilters=ref(null),items=ref([]),loade
 const repairScope=computed(()=>filters.value.scope==='facility_repair')
 const appliedSummary=computed(()=>{if(!appliedFilters.value)return '';const value=appliedFilters.value;const scope=scopeOptions.find(option=>option.value===value.scope)?.label||'全部类型';const room=roomOptions.value.find(option=>option.value===value.room_id)?.label;return `已应用：${scope} / ${complaintStatuses[value.status]||'全部状态'} / ${room||(value.room_id?'所选自习室':'全部自习室')}${value.priority?' / '+value.priority+'级':''}`})
 function setLevel(level){if(listLoading.value)return;filters.value={...filters.value,priority:level};void loadList(false)}
+function setFilters(value){filters.value=value}
 watch(()=>filters.value.scope,(scope)=>{if(scope!=='facility_repair'&&filters.value.priority!==null)filters.value={...filters.value,priority:null}})
 const selectedId=ref(null),detail=ref(null),detailLoading=ref(false),detailError=ref(''),users=ref([]),rooms=ref([]),optionsError=ref('')
 const sourceEventId=ref(null),activeDetailTab=ref('details')
@@ -140,46 +142,28 @@ defineExpose({loadList,openDetail})
 </script>
 <template>
   <section class="complaint-management">
-    <section class="card">
-      <div class="card-title-row">
-        <h3>投诉与报修</h3>
-        <SButton size="sm" :loading="listLoading" :disabled="busy" @click="loadList(true)">刷新工单</SButton>
-      </div>
-      <div v-if="repairScope" class="level-tabs" role="tablist" aria-label="报修级别">
-        <button v-for="level in [null,1,2,3,4,5]" :key="String(level)" type="button" :class="{active:filters.priority===level}" :aria-selected="filters.priority===level" @click="setLevel(level)">{{ level ? level+'级' : '全部' }}</button>
-      </div>
-      <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="busy||listLoading" @apply="loadList(false)" />
-      <SBanner v-if="optionsError" type="warning" title="自习室和校园账号选项加载失败">
-        <SButton size="sm" @click="loadOptions">重试加载选项</SButton>
-      </SBanner>
-      <p v-if="appliedFilters" class="muted">{{ appliedSummary }}</p>
-      <p v-if="listLoading" role="status">正在读取管理列表…</p>
-      <SBanner v-if="listError" type="error" :title="listError" />
-      <p v-if="!loaded&&!listLoading&&!listError">尚未读取管理列表。</p>
-      <p v-if="loaded&&!listLoading&&!listError&&!items.length">当前条件暂无记录</p>
-      <p v-if="loaded&&listError">下列保留上次成功读取的列表快照，不代表本次筛选或当前状态，请重试核对。</p>
-      <div v-if="loaded&&!listLoading" class="table-wrap">
-        <div class="table-scroll" tabindex="0" aria-label="管理投诉列表，可横向滚动">
-          <table class="table management-table">
-            <thead>
-              <tr><th>工单编号</th><th>类型</th><th>状态</th><th>提交时间</th><th>申请人</th><th>服务目标</th><th>详情</th></tr>
-            </thead>
-            <tbody>
-              <tr v-for="item in items" :key="item.id">
-                <td>{{ complaintNumber(item.id) }}</td>
-                <td>{{ complaintDisplayType(item) }}<template v-if="item.service_kind==='facility_repair' && item.initial_priority"> · {{ item.initial_priority }}级</template></td>
-                <td>{{ complaintStatuses[item.status] || item.status }}</td>
-                <td>{{ formatCampusDateTime(item.submitted_at) }}</td>
-                <td>{{ item.reporter?.real_name || item.reporter?.username || '未提供' }}<div class="cell-dim">{{ item.reporter?.campus_id || item.reporter?.username || '' }}</div></td>
-                <td><ServiceTargetSummary :record="item" :progress="targetClock.progress(item)" compact /></td>
-                <td><SButton size="sm" :disabled="busy" @click="openDetail(item.id)">打开详情</SButton></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-      <RecordPageControls :snapshot="snapshot" :query="snapshotQuery" :fields="fields" :disabled="busy||listLoading" @page="loadList(true,$event)" />
-    </section>
+    <ComplaintAdminList
+      :repair-scope="repairScope"
+      :filters="filters"
+      :fields="fields"
+      :busy="busy"
+      :list-loading="listLoading"
+      :options-error="optionsError"
+      :applied-summary="appliedSummary"
+      :list-error="listError"
+      :loaded="loaded"
+      :items="items"
+      :snapshot="snapshot"
+      :snapshot-query="snapshotQuery"
+      :progress="targetClock.progress"
+      @update:filters="setFilters"
+      @apply="loadList(false)"
+      @refresh="loadList(true)"
+      @load-options="loadOptions"
+      @page="loadList(true, $event)"
+      @open-detail="openDetail"
+      @set-level="setLevel"
+    />
     <SDialog :model-value="!!selectedId" :title="selectedId?`管理详情 · ${complaintNumber(selectedId)}`:'管理详情'" width="1000px" :show-close="!busy" :close-on-click-modal="!busy" :close-on-escape="!busy" @update:model-value="value=>{if(!value)closeDetail()}">
       <div class="detail-stack">
         <p v-if="detailLoading" role="status">正在读取管理详情及当前关联…</p>
