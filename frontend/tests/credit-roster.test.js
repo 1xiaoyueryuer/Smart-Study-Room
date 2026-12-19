@@ -10,6 +10,7 @@ import {
   validCreditRoster,
   violationTypeText,
 } from '../src/composables/creditRoster.js'
+import * as creditRosterLogic from '../src/composables/useCreditRoster.js'
 
 const sample = () => ({
   server_now: '2026-12-16T10:00:00+08:00',
@@ -47,7 +48,8 @@ async function component(api) {
       : specifier.endsWith('/api/creditRoster') ? api
         : specifier.endsWith('/campusDateTime.js') ? { formatCampusDateTime: value => value ?? '—' }
           : specifier.endsWith('/creditRoster.js') ? { rosterCounts, rosterTabRows, validCreditRoster, violationTypeText }
-            : { default: {} }
+            : specifier.endsWith('/useCreditRoster.js') ? creditRosterLogic
+              : { default: {} }
     return new vm.SyntheticModule(Object.keys(values), function () {
       for (const [key, value] of Object.entries(values)) this.setExport(key, value)
     }, { context })
