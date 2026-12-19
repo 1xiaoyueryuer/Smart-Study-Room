@@ -96,7 +96,7 @@ for (const role of ['student', 'staff', 'admin']) {
       '../composables/statsRefresh.js': {createStatsRefresh:options=>createStatsRefresh({...options,...clock.options})},
       '../api/credit': { getCreditOverview: async () => ({ data: { score: 100 } }) }
     }
-    for (const component of ['StudyTips', 'ui/SAnimatedNumber', 'AppIcon', 'ui/SBanner', 'ui/SButton']) mocks[`../components/${component}.vue`] = { default: {} }
+    for (const component of ['StudyTips', 'ui/SAnimatedNumber', 'AppIcon', 'ui/SBanner', 'ui/SButton', 'HomeHero', 'HomeZoneSection', 'HomeLearningBoard', 'HomeCancelNotice']) mocks[`../components/${component}.vue`] = { default: {} }
     const homepage = await sourceModule(source + '\nexport { shortcuts }', mocks, { setInterval: () => 1, clearInterval() {} })
     await mounted()
     await clock.flush()
@@ -130,7 +130,11 @@ test('ordinary homepage loads own reservations and recent management cancellatio
     '../composables/statsRefresh.js': {createStatsRefresh:()=>({refresh(){calls.stats++},select(){},start(){},stop(){}})},
     '../components/StudyTips.vue': {default:{}},
     '../components/ui/SBanner.vue': {default:{}},
-    '../components/ui/SButton.vue': {default:{}}
+    '../components/ui/SButton.vue': {default:{}},
+    '../components/HomeHero.vue': {default:{}},
+    '../components/HomeZoneSection.vue': {default:{}},
+    '../components/HomeLearningBoard.vue': {default:{}},
+    '../components/HomeCancelNotice.vue': {default:{}}
   }
   const page = await sourceModule(source+'\nexport {loadReservations,loadCancellations,reservations,cancellations,activeReservations,pendingCount,checkedInCount,completedCount,zones,statusText,timeText}',mocks)
   // 首页不再展示每间自习室的开放时段：不再引入房间/开放安排接口
@@ -170,7 +174,11 @@ test('administrator homepage skips personal reservation reads and loads the real
     '../composables/statsRefresh.js': {createStatsRefresh:()=>({refresh:key=>calls.refreshes.push(key),select(){},start(){},stop(){}})},
     '../components/StudyTips.vue': {default:{}},
     '../components/ui/SBanner.vue': {default:{}},
-    '../components/ui/SButton.vue': {default:{}}
+    '../components/ui/SButton.vue': {default:{}},
+    '../components/HomeHero.vue': {default:{}},
+    '../components/HomeZoneSection.vue': {default:{}},
+    '../components/HomeLearningBoard.vue': {default:{}},
+    '../components/HomeCancelNotice.vue': {default:{}}
   }
   const page = await sourceModule(source+'\nexport {loadReservations,loadCancellations,loadStats,reservations,cancellations}',mocks)
   await page.loadReservations()
