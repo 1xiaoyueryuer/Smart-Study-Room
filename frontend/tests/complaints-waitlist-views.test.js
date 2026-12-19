@@ -80,6 +80,8 @@ async function complaintsPage(overrides = {}) {
     '../components/ComplaintForm.vue': { default: {} },
     '../components/ComplaintCampusCard.vue': { default: {} },
     '../components/ComplaintRecord.vue': { default: {} },
+    '../components/ComplaintListPanel.vue': { default: {} },
+    '../components/ComplaintDetailPanel.vue': { default: {} },
     '../components/ui/SButton.vue': { default: {} },
     '../components/ui/SBanner.vue': { default: {} },
     '../components/ui/SEmpty.vue': { default: {} },
@@ -226,12 +228,13 @@ test('closing a detail during an in-flight read discards the response and stops 
 })
 
 test('complaint templates keep the visible loading, empty and retry texts', async () => {
-  const { full: source } = await complaintsPage()
+  await complaintsPage()
+  const source = (await Promise.all(['ComplaintsView.vue', 'ComplaintListPanel.vue', 'ComplaintDetailPanel.vue'].map(file => readFile(new URL(`../src/${file.includes('View') ? 'views' : 'components'}/${file}`, import.meta.url), 'utf8')))).join(' ')
   assert.match(source, /role="status">正在加载求助记录…/)
   assert.match(source, /该分类暂无记录，可新建求助/)
   assert.match(source, /选择一条记录查看处理进度/)
-  assert.match(source, /@click="load">重新加载记录/)
-  assert.match(source, /@click="selectItem\(\{id:selectedId\}\)">重新加载详情/)
+  assert.match(source, /@click="\$emit\('reload'\)">重新加载记录/)
+  assert.match(source, /@click="\$emit\('retry'\)">重新加载详情/)
 })
 
 function waitlistRows() {
