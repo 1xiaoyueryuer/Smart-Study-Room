@@ -37,22 +37,18 @@ async function loadComponent(file, props, exports, extra = {}) {
 test('desktop navigation closes its user menu on navigation, route change, outside click, escape and unmount', async () => {
   let mounted, unmounted
   const props = reactive({
-    menus: [],
     userLinks: [],
-    unread: 2,
-    currentPath: '/',
     routeKey: '/',
     displayName: '测试用户',
     avatarText: '测',
     avatarData: '',
-    isAdmin: false,
     roleLabel: '学生',
     themeMode: 'light'
   })
   const { page, emits, listeners } = await loadComponent(
-    '../src/components/DesktopTopbar.vue',
+    '../src/components/UserMenu.vue',
     props,
-    'userMenuOpen,userMenuRef,isActive,navigate,logout,onDocumentClick,onKeydown',
+    'userMenuOpen,userMenuRef,navigate,logout,onDocumentClick,onKeydown',
     {
       onMounted: callback => { mounted = callback },
       onUnmounted: callback => { unmounted = callback }
@@ -61,8 +57,6 @@ test('desktop navigation closes its user menu on navigation, route change, outsi
   mounted()
   assert.equal(listeners.document.size, 1)
   assert.equal(listeners.window.size, 1)
-  assert.equal(page.isActive('/'), true)
-  assert.equal(page.isActive('/booking'), false)
   page.userMenuOpen.value = true
   page.navigate('/booking')
   assert.equal(page.userMenuOpen.value, false)
@@ -72,7 +66,6 @@ test('desktop navigation closes its user menu on navigation, route change, outsi
   assert.equal(page.userMenuOpen.value, false)
   assert.deepEqual(emits.at(-1), ['logout'])
   page.userMenuOpen.value = true
-  props.currentPath = '/booking'
   props.routeKey = '/booking'
   await flush()
   assert.equal(page.userMenuOpen.value, false)
