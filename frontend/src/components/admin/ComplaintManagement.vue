@@ -140,71 +140,143 @@ defineExpose({loadList,openDetail})
 </script>
 <template>
   <section class="complaint-management">
-    <section class="card"><div class="card-title-row"><h3>投诉与报修</h3><SButton size="sm" :loading="listLoading" :disabled="busy" @click="loadList(true)">刷新工单</SButton></div>
+    <section class="card">
+      <div class="card-title-row">
+        <h3>投诉与报修</h3>
+        <SButton size="sm" :loading="listLoading" :disabled="busy" @click="loadList(true)">刷新工单</SButton>
+      </div>
       <div v-if="repairScope" class="level-tabs" role="tablist" aria-label="报修级别">
         <button v-for="level in [null,1,2,3,4,5]" :key="String(level)" type="button" :class="{active:filters.priority===level}" :aria-selected="filters.priority===level" @click="setLevel(level)">{{ level ? level+'级' : '全部' }}</button>
       </div>
-      <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="busy||listLoading" @apply="loadList(false)"/>
-      <SBanner v-if="optionsError" type="warning" title="自习室和校园账号选项加载失败"><SButton size="sm" @click="loadOptions">重试加载选项</SButton></SBanner>
+      <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="busy||listLoading" @apply="loadList(false)" />
+      <SBanner v-if="optionsError" type="warning" title="自习室和校园账号选项加载失败">
+        <SButton size="sm" @click="loadOptions">重试加载选项</SButton>
+      </SBanner>
       <p v-if="appliedFilters" class="muted">{{ appliedSummary }}</p>
-      <p v-if="listLoading" role="status">正在读取管理列表…</p><SBanner v-if="listError" type="error" :title="listError" /><p v-if="!loaded&&!listLoading&&!listError">尚未读取管理列表。</p><p v-if="loaded&&!listLoading&&!listError&&!items.length">当前条件暂无记录</p>
-      <p v-if="loaded&&listError">下列保留上次成功读取的列表快照，不代表本次筛选或当前状态，请重试核对。</p><div v-if="loaded&&!listLoading" class="table-wrap"><div class="table-scroll" tabindex="0" aria-label="管理投诉列表，可横向滚动"><table class="table management-table"><thead><tr><th>工单编号</th><th>类型</th><th>状态</th><th>提交时间</th><th>申请人</th><th>服务目标</th><th>详情</th></tr></thead><tbody><tr v-for="item in items" :key="item.id"><td>{{ complaintNumber(item.id) }}</td><td>{{ complaintDisplayType(item) }}<template v-if="item.service_kind==='facility_repair' && item.initial_priority"> · {{ item.initial_priority }}级</template></td><td>{{ complaintStatuses[item.status] || item.status }}</td><td>{{ formatCampusDateTime(item.submitted_at) }}</td><td>{{ item.reporter?.real_name || item.reporter?.username || '未提供' }}<div class="cell-dim">{{ item.reporter?.campus_id || item.reporter?.username || '' }}</div></td><td><ServiceTargetSummary :record="item" :progress="targetClock.progress(item)" compact /></td><td><SButton size="sm" :disabled="busy" @click="openDetail(item.id)">打开详情</SButton></td></tr></tbody></table></div></div>
-      <RecordPageControls :snapshot="snapshot" :query="snapshotQuery" :fields="fields" :disabled="busy||listLoading" @page="loadList(true,$event)"/>
+      <p v-if="listLoading" role="status">正在读取管理列表…</p>
+      <SBanner v-if="listError" type="error" :title="listError" />
+      <p v-if="!loaded&&!listLoading&&!listError">尚未读取管理列表。</p>
+      <p v-if="loaded&&!listLoading&&!listError&&!items.length">当前条件暂无记录</p>
+      <p v-if="loaded&&listError">下列保留上次成功读取的列表快照，不代表本次筛选或当前状态，请重试核对。</p>
+      <div v-if="loaded&&!listLoading" class="table-wrap">
+        <div class="table-scroll" tabindex="0" aria-label="管理投诉列表，可横向滚动">
+          <table class="table management-table">
+            <thead>
+              <tr><th>工单编号</th><th>类型</th><th>状态</th><th>提交时间</th><th>申请人</th><th>服务目标</th><th>详情</th></tr>
+            </thead>
+            <tbody>
+              <tr v-for="item in items" :key="item.id">
+                <td>{{ complaintNumber(item.id) }}</td>
+                <td>{{ complaintDisplayType(item) }}<template v-if="item.service_kind==='facility_repair' && item.initial_priority"> · {{ item.initial_priority }}级</template></td>
+                <td>{{ complaintStatuses[item.status] || item.status }}</td>
+                <td>{{ formatCampusDateTime(item.submitted_at) }}</td>
+                <td>{{ item.reporter?.real_name || item.reporter?.username || '未提供' }}<div class="cell-dim">{{ item.reporter?.campus_id || item.reporter?.username || '' }}</div></td>
+                <td><ServiceTargetSummary :record="item" :progress="targetClock.progress(item)" compact /></td>
+                <td><SButton size="sm" :disabled="busy" @click="openDetail(item.id)">打开详情</SButton></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+      <RecordPageControls :snapshot="snapshot" :query="snapshotQuery" :fields="fields" :disabled="busy||listLoading" @page="loadList(true,$event)" />
     </section>
     <SDialog :model-value="!!selectedId" :title="selectedId?`管理详情 · ${complaintNumber(selectedId)}`:'管理详情'" width="1000px" :show-close="!busy" :close-on-click-modal="!busy" :close-on-escape="!busy" @update:model-value="value=>{if(!value)closeDetail()}">
-      <div class="detail-stack"><p v-if="detailLoading" role="status">正在读取管理详情及当前关联…</p><SBanner v-if="detailError" type="error" :title="detailError" /><SBanner v-if="writeNotice" type="info" :title="writeNotice" /><SBanner v-if="actionError" type="error" :title="actionError" />
-      <div v-if="unknown" class="unknown"><p>原操作ID：{{ pending?.body.operation_id }}</p><SButton :loading="submitting" @click="retryUnknown">以原操作ID重试核对</SButton></div>
-      <template v-if="detail">
-        <div class="detail-tabs" role="tablist" aria-label="投诉详情分类">
-          <button type="button" role="tab" :aria-selected="activeDetailTab==='details'" :class="{active:activeDetailTab==='details'}" @click="activeDetailTab='details'">诉求详情</button>
-          <button type="button" role="tab" :aria-selected="activeDetailTab==='progress'" :class="{active:activeDetailTab==='progress'}" @click="activeDetailTab='progress'">进度详情</button>
+      <div class="detail-stack">
+        <p v-if="detailLoading" role="status">正在读取管理详情及当前关联…</p>
+        <SBanner v-if="detailError" type="error" :title="detailError" />
+        <SBanner v-if="writeNotice" type="info" :title="writeNotice" />
+        <SBanner v-if="actionError" type="error" :title="actionError" />
+        <div v-if="unknown" class="unknown">
+          <p>原操作ID：{{ pending?.body.operation_id }}</p>
+          <SButton :loading="submitting" @click="retryUnknown">以原操作ID重试核对</SButton>
         </div>
-        <div v-show="activeDetailTab==='details'" class="detail-section details-tab">
-          <section class="record-section request-info">
-            <h4>诉求信息</h4>
-            <div class="record-meta ruled">
-              <div><span>诉求单号</span><b>{{ complaintNumber(detail.id) }}</b></div>
-              <div><span>诉求人</span><b>{{ detail.reporter?.real_name || detail.reporter?.username || '未提供' }} · {{ detail.reporter?.campus_id || detail.reporter?.username || '校园编号未登记' }}</b></div>
-              <div><span>当前状态</span><b>{{ complaintStatuses[detail.status] || detail.status }}</b></div>
-              <div><span>提交时间</span><b>{{ formatCampusDateTime(detail.submitted_at) }}</b></div>
-              <div><span>关联位置</span><b>{{ locationText(detail) }}</b></div>
-              <div><span>诉求内容</span><b>{{ detail.description }}</b></div>
-            </div>
-          </section>
-          <section v-if="detail.service_kind==='facility_repair'" class="record-section request-info">
-            <h4>报修信息</h4>
-            <div class="record-meta ruled">
-              <div><span>故障类型</span><b>{{ detail.fault_type || '未填写' }}</b></div>
-              <div><span>影响范围</span><b>{{ impactScopeText(detail.impact_scope) }}</b></div>
-              <div><span>安全风险</span><b>{{ detail.safety_risk ? '存在' : '无' }}<template v-if="detail.unsafe_area"> · 区域暂不可安全使用</template></b></div>
-              <div><span>当前优先级</span><b>{{ detail.initial_priority ? (detail.initial_priority + '级') : '待定级' }}</b></div>
-            </div>
-          </section>
-        </div>
-        <div v-show="activeDetailTab==='progress'" class="detail-section progress-tab">
-          <section class="detail-section">
-            <h4>当前处理</h4>
-            <p v-if="!['submitted','processing'].includes(detail.status)" class="muted">当前记录没有可执行的处理动作。</p>
-            <section v-if="detail.status==='submitted' && ['facility_repair','other_service'].includes(detail.service_kind)" class="triage-form"><h4>服务问题受理记录</h4><p>初步安排会公开展示给投诉人，不代表维修完成。</p><label>公开初步安排<SInput v-model="triageForm.initialArrangement" type="textarea" maxlength="1000" :disabled="busy" placeholder="例如：先核对现场，再联系现有维修渠道" /></label></section>
-<SButton v-if="detail.status==='submitted'" variant="primary" :disabled="busy||detailLoading||!!detailError" :loading="submitting" @click="act('accept')">受理并开始核查</SButton>
-        <form v-if="detail.status==='processing' && detail.admin_allowed_actions?.includes('feedback')" class="verification-form formal-feedback" @submit.prevent="act('feedback')"><h4>发出正式反馈</h4><p>以下结果与依据将对投诉人公开，与管理私有核实记录分开。发出后等待本人确认或异议，确认期为本次反馈起7×24小时；待确认期间不能直接覆盖。</p><label>公开反馈结果<SInput v-model="feedbackForm.result" type="textarea" maxlength="2000" :disabled="busy" required /></label><label>公开反馈依据（勿复制私有身份或核实资料）<SInput v-model="feedbackForm.basis" type="textarea" maxlength="2000" :disabled="busy" required /></label><SButton type="submit" variant="primary" :disabled="busy||detailLoading||!!detailError" :loading="submitting">发出正式反馈并等待确认</SButton></form>
-        <details v-if="detail.status==='processing'" class="optional-actions">
-          <summary>更多处理记录（选填{{ detail.service_kind==='facility_repair' ? '：核实记录、维修进度' : detail.type==='occupation' ? '：核实记录（登记违规前需要）' : '：核实记录' }}）</summary>
-          <div class="optional-actions-body">
-            <form v-if="detail.status==='processing' && detail.service_kind==='facility_repair'" class="verification-form" @submit.prevent="act('service_progress')"><h4>{{ repairHandoff ? '追加维修进度' : '记录维修渠道交接' }}</h4><p>只记录现有维修渠道、交接时间和公开进度；不自动派单、不新增维修账号、不承诺修复期限。首次交接后渠道和交接时刻固定，后续只追加该渠道的公开进度。</p><label>进度类型<SSelect v-model="repairProgressForm.stage" :options="[{value:'handoff',label:'首次交接维修渠道'},{value:'progress',label:'追加公开进度'}]" :disabled="busy||!!repairHandoff" /></label><label>现有维修渠道<SInput v-model="repairProgressForm.maintenance_channel" maxlength="150" :disabled="busy||!!repairHandoff" placeholder="例如：后勤报修平台、物业维修电话" /></label><label>交接时间（Asia/Shanghai）<SInput v-model="repairProgressForm.handed_off_at" type="datetime-local" step="0.000001" :disabled="busy||!!repairHandoff" /></label><label>公开维修进度<SInput v-model="repairProgressForm.public_note" type="textarea" maxlength="1000" :disabled="busy" placeholder="只填写可公开的进度，不填私有核实信息" /></label><SButton type="submit" :disabled="busy||detailLoading||!!detailError" :loading="submitting">保存维修进度</SButton></form>
-            <form v-if="detail.status==='processing'" class="verification-form" @submit.prevent="act('verification')"><h4>追加核实事件（不是反馈结案）</h4><p>管理员据实自报，不代表系统核验现场。</p><label>核实结果<SSelect :model-value="form.outcome" :options="outcomeOptions" :disabled="busy" @update:model-value="changeOutcome" /></label><label>事实发生时刻（Asia/Shanghai）<SInput v-model="form.occurred_at" type="datetime-local" step="0.000001" :disabled="busy" required /></label><label>公开进度<SInput v-model="form.public_note" type="textarea" maxlength="1000" :disabled="busy" required /></label><label>私有核实说明<SInput v-model="form.private_note" type="textarea" maxlength="2000" :disabled="busy" required placeholder="填写核实依据" /></label><label><span><input v-model="form.facts_confirmed" type="checkbox" :disabled="busy" /> 已核实所述事实（自报）</span></label><label v-if="occupancy"><span><input v-model="form.valid_reservation_confirmed" type="checkbox" :disabled="busy" /> 事发时存在有效预约使用权</span></label>
-              <SBanner v-if="optionsError" type="error" :title="optionsError"><SButton size="sm" :disabled="busy" @click="loadOptions">重试账号和空间选项</SButton></SBanner><label v-if="form.outcome!=='identity_pending'">{{ form.outcome==='verified_refusal'?'已核实主体账号（本结果必填，不得是投诉人）':'已核实主体账号（可未知，不默认投诉人）' }}<SSelect :model-value="form.subject_user_id" :options="subjectOptions" :disabled="busy" @update:model-value="changeSubject" /></label><template v-if="form.subject_user_id"><label><span><input v-model="form.identity_confirmed" type="checkbox" :disabled="busy" /> 管理员自报已核实该账号对应的身份</span></label><label>身份核实依据（仅管理可见）<SInput v-model="form.identity_basis" type="textarea" maxlength="1000" :disabled="busy" required /></label></template><p>配合纠正仅生成提醒，不计违规；其他分支也不会在本次操作自动记违规或处罚。私有依据不发送给投诉人。</p><SButton type="submit" :disabled="busy||detailLoading||!!detailError" :loading="submitting">追加核实记录</SButton></form>
+        <template v-if="detail">
+          <div class="detail-tabs" role="tablist" aria-label="投诉详情分类">
+            <button type="button" role="tab" :aria-selected="activeDetailTab==='details'" :class="{active:activeDetailTab==='details'}" @click="activeDetailTab='details'">诉求详情</button>
+            <button type="button" role="tab" :aria-selected="activeDetailTab==='progress'" :class="{active:activeDetailTab==='progress'}" @click="activeDetailTab='progress'">进度详情</button>
           </div>
-        </details>
-          </section>
-          <section class="timeline-section">
-            <h4>进度时间线</h4>
-            <p v-if="!detail.admin_events.length" class="muted">尚无管理事件。</p>
-            <ol v-else class="complaint-timeline">
-              <li v-for="event in detail.admin_events" :key="event.id" :class="{ 'source-event': sourceEventId === event.id }">
-                <div class="timeline-time"><strong>{{ timelineTime(event.created_at) }}</strong><span>{{ timelineDate(event.created_at) }}</span></div>
-                <div class="timeline-rail" aria-hidden="true"><span></span></div>
-                <article :id="`complaint-source-event-${event.id}`" class="timeline-item timeline-content">
+          <div v-show="activeDetailTab==='details'" class="detail-section details-tab">
+            <section class="record-section request-info">
+              <h4>诉求信息</h4>
+              <div class="record-meta ruled">
+                <div><span>诉求单号</span><b>{{ complaintNumber(detail.id) }}</b></div>
+                <div><span>诉求人</span><b>{{ detail.reporter?.real_name || detail.reporter?.username || '未提供' }} · {{ detail.reporter?.campus_id || detail.reporter?.username || '校园编号未登记' }}</b></div>
+                <div><span>当前状态</span><b>{{ complaintStatuses[detail.status] || detail.status }}</b></div>
+                <div><span>提交时间</span><b>{{ formatCampusDateTime(detail.submitted_at) }}</b></div>
+                <div><span>关联位置</span><b>{{ locationText(detail) }}</b></div>
+                <div><span>诉求内容</span><b>{{ detail.description }}</b></div>
+              </div>
+            </section>
+            <section v-if="detail.service_kind==='facility_repair'" class="record-section request-info">
+              <h4>报修信息</h4>
+              <div class="record-meta ruled">
+                <div><span>故障类型</span><b>{{ detail.fault_type || '未填写' }}</b></div>
+                <div><span>影响范围</span><b>{{ impactScopeText(detail.impact_scope) }}</b></div>
+                <div><span>安全风险</span><b>{{ detail.safety_risk ? '存在' : '无' }}<template v-if="detail.unsafe_area"> · 区域暂不可安全使用</template></b></div>
+                <div><span>当前优先级</span><b>{{ detail.initial_priority ? (detail.initial_priority + '级') : '待定级' }}</b></div>
+              </div>
+            </section>
+          </div>
+          <div v-show="activeDetailTab==='progress'" class="detail-section progress-tab">
+            <section class="detail-section">
+              <h4>当前处理</h4>
+              <p v-if="!['submitted','processing'].includes(detail.status)" class="muted">当前记录没有可执行的处理动作。</p>
+              <section v-if="detail.status==='submitted' && ['facility_repair','other_service'].includes(detail.service_kind)" class="triage-form">
+                <h4>服务问题受理记录</h4>
+                <p>初步安排会公开展示给投诉人，不代表维修完成。</p>
+                <label>公开初步安排<SInput v-model="triageForm.initialArrangement" type="textarea" maxlength="1000" :disabled="busy" placeholder="例如：先核对现场，再联系现有维修渠道" /></label>
+              </section>
+              <SButton v-if="detail.status==='submitted'" variant="primary" :disabled="busy||detailLoading||!!detailError" :loading="submitting" @click="act('accept')">受理并开始核查</SButton>
+              <form v-if="detail.status==='processing' && detail.admin_allowed_actions?.includes('feedback')" class="verification-form formal-feedback" @submit.prevent="act('feedback')">
+                <h4>发出正式反馈</h4>
+                <p>以下结果与依据将对投诉人公开，与管理私有核实记录分开。发出后等待本人确认或异议，确认期为本次反馈起7×24小时；待确认期间不能直接覆盖。</p>
+                <label>公开反馈结果<SInput v-model="feedbackForm.result" type="textarea" maxlength="2000" :disabled="busy" required /></label>
+                <label>公开反馈依据（勿复制私有身份或核实资料）<SInput v-model="feedbackForm.basis" type="textarea" maxlength="2000" :disabled="busy" required /></label>
+                <SButton type="submit" variant="primary" :disabled="busy||detailLoading||!!detailError" :loading="submitting">发出正式反馈并等待确认</SButton>
+              </form>
+              <details v-if="detail.status==='processing'" class="optional-actions">
+                <summary>更多处理记录（选填{{ detail.service_kind==='facility_repair' ? '：核实记录、维修进度' : detail.type==='occupation' ? '：核实记录（登记违规前需要）' : '：核实记录' }}）</summary>
+                <div class="optional-actions-body">
+                  <form v-if="detail.status==='processing' && detail.service_kind==='facility_repair'" class="verification-form" @submit.prevent="act('service_progress')">
+                    <h4>{{ repairHandoff ? '追加维修进度' : '记录维修渠道交接' }}</h4>
+                    <p>只记录现有维修渠道、交接时间和公开进度；不自动派单、不新增维修账号、不承诺修复期限。首次交接后渠道和交接时刻固定，后续只追加该渠道的公开进度。</p>
+                    <label>进度类型<SSelect v-model="repairProgressForm.stage" :options="[{value:'handoff',label:'首次交接维修渠道'},{value:'progress',label:'追加公开进度'}]" :disabled="busy||!!repairHandoff" /></label>
+                    <label>现有维修渠道<SInput v-model="repairProgressForm.maintenance_channel" maxlength="150" :disabled="busy||!!repairHandoff" placeholder="例如：后勤报修平台、物业维修电话" /></label>
+                    <label>交接时间（Asia/Shanghai）<SInput v-model="repairProgressForm.handed_off_at" type="datetime-local" step="0.000001" :disabled="busy||!!repairHandoff" /></label>
+                    <label>公开维修进度<SInput v-model="repairProgressForm.public_note" type="textarea" maxlength="1000" :disabled="busy" placeholder="只填写可公开的进度，不填私有核实信息" /></label>
+                    <SButton type="submit" :disabled="busy||detailLoading||!!detailError" :loading="submitting">保存维修进度</SButton>
+                  </form>
+                  <form v-if="detail.status==='processing'" class="verification-form" @submit.prevent="act('verification')">
+                    <h4>追加核实事件（不是反馈结案）</h4>
+                    <p>管理员据实自报，不代表系统核验现场。</p>
+                    <label>核实结果<SSelect :model-value="form.outcome" :options="outcomeOptions" :disabled="busy" @update:model-value="changeOutcome" /></label>
+                    <label>事实发生时刻（Asia/Shanghai）<SInput v-model="form.occurred_at" type="datetime-local" step="0.000001" :disabled="busy" required /></label>
+                    <label>公开进度<SInput v-model="form.public_note" type="textarea" maxlength="1000" :disabled="busy" required /></label>
+                    <label>私有核实说明<SInput v-model="form.private_note" type="textarea" maxlength="2000" :disabled="busy" required placeholder="填写核实依据" /></label>
+                    <label><span><input v-model="form.facts_confirmed" type="checkbox" :disabled="busy" /> 已核实所述事实（自报）</span></label>
+                    <label v-if="occupancy"><span><input v-model="form.valid_reservation_confirmed" type="checkbox" :disabled="busy" /> 事发时存在有效预约使用权</span></label>
+                    <SBanner v-if="optionsError" type="error" :title="optionsError">
+                      <SButton size="sm" :disabled="busy" @click="loadOptions">重试账号和空间选项</SButton>
+                    </SBanner>
+                    <label v-if="form.outcome!=='identity_pending'">{{ form.outcome==='verified_refusal'?'已核实主体账号（本结果必填，不得是投诉人）':'已核实主体账号（可未知，不默认投诉人）' }}<SSelect :model-value="form.subject_user_id" :options="subjectOptions" :disabled="busy" @update:model-value="changeSubject" /></label>
+                    <template v-if="form.subject_user_id">
+                      <label><span><input v-model="form.identity_confirmed" type="checkbox" :disabled="busy" /> 管理员自报已核实该账号对应的身份</span></label>
+                      <label>身份核实依据（仅管理可见）<SInput v-model="form.identity_basis" type="textarea" maxlength="1000" :disabled="busy" required /></label>
+                    </template>
+                    <p>配合纠正仅生成提醒，不计违规；其他分支也不会在本次操作自动记违规或处罚。私有依据不发送给投诉人。</p>
+                    <SButton type="submit" :disabled="busy||detailLoading||!!detailError" :loading="submitting">追加核实记录</SButton>
+                  </form>
+                </div>
+              </details>
+            </section>
+            <section class="timeline-section">
+              <h4>进度时间线</h4>
+              <p v-if="!detail.admin_events.length" class="muted">尚无管理事件。</p>
+              <ol v-else class="complaint-timeline">
+                <li v-for="event in detail.admin_events" :key="event.id" :class="{ 'source-event': sourceEventId === event.id }">
+                  <div class="timeline-time"><strong>{{ timelineTime(event.created_at) }}</strong><span>{{ timelineDate(event.created_at) }}</span></div>
+                  <div class="timeline-rail" aria-hidden="true"><span></span></div>
+                  <article :id="`complaint-source-event-${event.id}`" class="timeline-item timeline-content">
                     <div class="timeline-head"><span class="timeline-badge">{{ adminEventType(event) }}</span><span class="cell-dim">{{ event.source==='system'?'系统':event.actor_display_name || '记录人未提供' }} · {{ formatCampusDateTime(event.created_at) }}</span></div>
                     <p v-if="event.initial_arrangement">初步安排（公开）：{{ event.initial_arrangement }}</p>
                     <p v-if="event.service_progress_stage">维修渠道：{{ event.maintenance_channel }}；交接时间：{{ formatCampusDateTime(event.handoff_at) }}；公开进度：{{ event.public_note }}</p>
@@ -220,12 +292,24 @@ defineExpose({loadList,openDetail})
                     <p v-if="event.feedback_deadline">确认截止：{{ formatCampusDateTime(event.feedback_deadline) }}</p>
                     <p v-if="event.description">异议说明：{{ event.description }}</p>
                     <p v-if="event.public_note && event.type!=='verification' && !event.service_progress_stage">{{ event.public_note }}</p>
-                    <section v-if="event.outcome==='verified_refusal'" class="violation-registration"><h5>独立违规登记</h5><template v-if="event.violation_registration?.existing_violation"><p>已有违规#{{ event.violation_registration.existing_violation.id }} · {{ event.violation_registration.existing_violation.status==='revoked'?'已撤销（仍保留同一事实登记历史，不可重登）':'已登记' }} · 登记{{ formatCampusDateTime(event.violation_registration.existing_violation.registered_at) }} · {{ event.violation_registration.existing_violation.registrant_display_name || '登记人未提供' }}。</p><p v-if="violationReasons[event.id]?.trim()" class="preserved-public-draft">本次未提交的公开依据草稿：<span>{{ violationReasons[event.id] }}</span></p></template><template v-else-if="event.violation_registration?.eligible"><p>被登记者：#{{ event.subject?.id }} {{ event.subject?.real_name }} / {{ event.subject?.username }}；原预约#{{ detail.reservation_id }}；事实发生{{ formatCampusDateTime(event.occurred_at) }}。主体和事实固定取自此核实事件。</p><label>面向被登记者的公开事实依据<SInput v-model="violationReasons[event.id]" type="textarea" maxlength="1000" :disabled="busy" placeholder="独立填写1至1000字；勿复制管理私有记录、身份依据或投诉人资料" /></label><SButton variant="danger" size="sm" :disabled="busy||detailLoading||!!detailError" :loading="submitting&&pending?.event_id===event.id" @click="actViolation(event)">从此核实事件登记违规</SButton></template><p v-else>{{ event.violation_registration?.ineligible_reason || '尚未读取本事件的登记资格，请刷新详情核对' }}</p></section></article>
-              </li>
-            </ol>
-          </section>
-        </div>
-      </template>
+                    <section v-if="event.outcome==='verified_refusal'" class="violation-registration">
+                      <h5>独立违规登记</h5>
+                      <template v-if="event.violation_registration?.existing_violation">
+                        <p>已有违规#{{ event.violation_registration.existing_violation.id }} · {{ event.violation_registration.existing_violation.status==='revoked'?'已撤销（仍保留同一事实登记历史，不可重登）':'已登记' }} · 登记{{ formatCampusDateTime(event.violation_registration.existing_violation.registered_at) }} · {{ event.violation_registration.existing_violation.registrant_display_name || '登记人未提供' }}。</p>
+                        <p v-if="violationReasons[event.id]?.trim()" class="preserved-public-draft">本次未提交的公开依据草稿：<span>{{ violationReasons[event.id] }}</span></p>
+                      </template>
+                      <template v-else-if="event.violation_registration?.eligible">
+                        <p>被登记者：#{{ event.subject?.id }} {{ event.subject?.real_name }} / {{ event.subject?.username }}；原预约#{{ detail.reservation_id }}；事实发生{{ formatCampusDateTime(event.occurred_at) }}。主体和事实固定取自此核实事件。</p>
+                        <label>面向被登记者的公开事实依据<SInput v-model="violationReasons[event.id]" type="textarea" maxlength="1000" :disabled="busy" placeholder="独立填写1至1000字；勿复制管理私有记录、身份依据或投诉人资料" /></label>
+                        <SButton variant="danger" size="sm" :disabled="busy||detailLoading||!!detailError" :loading="submitting&&pending?.event_id===event.id" @click="actViolation(event)">从此核实事件登记违规</SButton>
+                      </template>
+                      <p v-else>{{ event.violation_registration?.ineligible_reason || '尚未读取本事件的登记资格，请刷新详情核对' }}</p>
+                    </section></article>
+                </li>
+              </ol>
+            </section>
+          </div>
+        </template>
       </div>
       <template #footer>
         <SButton :loading="detailLoading" :disabled="submitting||unknown" @click="refreshDetail">{{ readPending?'重试读取已保存结果':'刷新详情' }}</SButton>
