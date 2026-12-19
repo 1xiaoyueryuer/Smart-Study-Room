@@ -176,6 +176,12 @@ test('restriction notice formats persisted ISO deadlines as campus time to secon
  assert.match(source,/需要取消预约或提交申诉时/);assert.match(source,/较早的消息如果没有相关事项入口/);assert.match(source,/@click="refreshMessages\(\)">检查已读状态/)
  assert.match(source,/v-if="selectedRestrictionNotice"/);assert.match(source,/限制截止时间/);assert.doesNotMatch(source,/无可靠关联的历史消息不根据正文猜测目标|数量汇总覆盖本人的全部消息/)
 })
+test('notification detail keeps only the cancel reservation entry when both links open the same page',async()=>{
+ const source=await readFile(new URL('../src/components/NotificationDetailPanel.vue',import.meta.url),'utf8')
+ assert.match(source,/<RouterLink v-if="cancelLink\(selected\)"[^>]*>查看并取消预约<\/RouterLink>/)
+ assert.match(source,/<RouterLink v-else-if="reservationTarget\(selected\)"[^>]*>查看我的预约<\/RouterLink>/)
+ assert.equal((source.match(/>查看我的预约<\/RouterLink>/g)||[]).length,1)
+})
 test('typed business targets cannot be guessed from body or fabricated derived IDs',()=>{
  assert.equal(notificationPage.reservationTarget(item()).query.reservation_id,'11');assert.equal(notificationPage.reservationTarget({type:'reservation_success',content:'预约#99',business_type:'reservation',business_id:99}),null);assert.equal(notificationPage.appealTarget({type:'appeal_reviewed',content:'申诉#3'}),null);assert.equal(notificationPage.complaintTarget({type:'complaint_feedback',complaint_id:'8'}),null)
  assert.equal(notificationPage.complaintTarget({type:'complaint_priority_assessed',complaint_id:88}),'/complaints/88');assert.equal(notificationPage.complaintTarget({type:'complaint_initial_arrangement',complaint_id:89}),'/complaints/89');assert.equal(notificationPage.complaintTarget({type:'complaint_service_progress',complaint_id:90}),'/complaints/90');const both={type:'restriction_cancelled',reservation_id:70,restriction_id:90};assert.equal(notificationPage.reservationTarget(both).query.reservation_id,'70');assert.equal(notificationPage.restrictionTarget(both).query.restriction_id,90);assert.equal(notificationPage.hasNotificationTarget({type:'legacy_unknown',content:'预约#1'},reviewNotificationTarget),false)

@@ -63,8 +63,8 @@ function cancelLink(item) {
       </section>
 
       <section class="detail-actions">
-        <RouterLink v-if="reservationTarget(selected)" :to="reservationTarget(selected)" class="action-link">查看我的预约</RouterLink>
         <RouterLink v-if="cancelLink(selected)" :to="cancelLink(selected)" class="action-link">查看并取消预约</RouterLink>
+        <RouterLink v-else-if="reservationTarget(selected)" :to="reservationTarget(selected)" class="action-link">查看我的预约</RouterLink>
         <RouterLink v-if="reviewNotificationTarget(selected)" :to="reviewNotificationTarget(selected)" class="action-link">查看评价</RouterLink>
         <RouterLink v-if="appealTarget(selected)" :to="appealTarget(selected)" class="action-link">查看申诉结果</RouterLink>
         <RouterLink v-if="restrictionTarget(selected)" :to="restrictionTarget(selected)" class="action-link">查看预约限制</RouterLink>
