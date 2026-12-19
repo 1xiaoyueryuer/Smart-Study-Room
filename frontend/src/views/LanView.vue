@@ -11,9 +11,8 @@ import AppIcon from '../components/AppIcon.vue'
 import SButton from '../components/ui/SButton.vue'
 import SBanner from '../components/ui/SBanner.vue'
 import STag from '../components/ui/STag.vue'
-import SSelect from '../components/ui/SSelect.vue'
-import SEmpty from '../components/ui/SEmpty.vue'
-import SPagination from '../components/ui/SPagination.vue'
+import LanDevicesPanel from '../components/LanDevicesPanel.vue'
+import LanBoardPanel from '../components/LanBoardPanel.vue'
 import { usePagination } from '../composables/usePagination'
 
 const info = ref(null)
@@ -240,103 +239,37 @@ onUnmounted(() => {
       </section>
     </div>
 
-    <section class="card">
-      <div class="card-title-row">
-        <h3>在线设备 <span class="muted">共 {{ devices.length }} 台</span></h3>
-        <SButton size="sm" variant="secondary" :loading="devicesLoading" @click="loadDevices">
-          <AppIcon name="refresh" :size="14" />刷新
-        </SButton>
-      </div>
-      <p class="muted small">最近 90 秒内访问过系统的设备；令牌只以摘要形式保存在内存中，不展示账号标识。</p>
-      <SBanner v-if="devicesError" type="error" :title="devicesError" />
-      <div v-else class="table-wrap">
-        <div class="table-scroll" tabindex="0" aria-label="在线设备表格，可左右滑动">
-          <table class="table lan-device-table">
-            <thead>
-              <tr>
-                <th style="width:120px">设备</th>
-                <th style="width:100px">身份</th>
-                <th style="width:110px">接入方式</th>
-                <th style="width:120px">远端地址</th>
-                <th style="min-width:110px">最近活跃</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="device in deviceItems" :key="device.id">
-                <td>{{ device.device }}<STag v-if="device.is_self" type="info" style="margin-left:6px">本机</STag></td>
-                <td>{{ roleLabel(device.role) }}</td>
-                <td><STag :type="device.access === 'lan' ? 'success' : device.access === 'loopback' ? 'info' : 'warning'">{{ accessLabel(device.access) }}</STag></td>
-                <td class="num">{{ device.remote_address || '—' }}</td>
-                <td class="num">{{ activeLabel(device.active_seconds) }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <SEmpty v-if="!devices.length" description="暂无其他在线设备。让同学连接同一 Wi-Fi 并打开接入地址，即可一起预约。" />
-          <SPagination v-model="devicePage" :pages="devicePages" :total="devices.length" />
-        </div>
-      </div>
-    </section>
+    <LanDevicesPanel
+      v-model:page="devicePage"
+      :devices="devices"
+      :items="deviceItems"
+      :pages="devicePages"
+      :loading="devicesLoading"
+      :error="devicesError"
+      :role-label="roleLabel"
+      :access-label="accessLabel"
+      :active-label="activeLabel"
+      @refresh="loadDevices"
+    />
 
-    <section class="card">
-      <div class="card-title-row">
-        <h3>共享座位看板 <span class="muted">{{ campusDateLabel(board?.date) }} {{ board?.start_time }}–{{ board?.end_time }}</span></h3>
-        <SButton size="sm" variant="secondary" :loading="boardLoading" @click="loadBoard">
-          <AppIcon name="refresh" :size="14" />刷新
-        </SButton>
-      </div>
-      <div class="lan-board-controls">
-        <div class="chips" role="group" aria-label="看板日期">
-          <button
-            v-for="chip in dateChips"
-            :key="chip.date"
-            type="button"
-            class="lan-chip"
-            :class="{ active: boardWindow.date === chip.date }"
-            @click="pickDate(chip.date)"
-          >{{ chip.label }}</button>
-        </div>
-        <label class="lan-field">
-          <span>开始时间</span>
-          <SSelect :model-value="boardWindow.start" :options="startOptions" size="sm" @update:model-value="changeStart" />
-        </label>
-        <label class="lan-field">
-          <span>结束时间</span>
-          <SSelect :model-value="boardWindow.end" :options="endOptions" size="sm" @update:model-value="changeEnd" />
-        </label>
-      </div>
-      <SBanner v-if="boardError" type="error" :title="boardError" />
-      <div v-else class="table-wrap">
-        <div class="table-scroll" v-loading="boardLoading" tabindex="0" aria-label="共享座位看板表格，可左右滑动">
-          <table class="table lan-board-table">
-            <thead>
-              <tr>
-                <th style="min-width:180px">空间</th>
-                <th style="width:90px">开放</th>
-                <th style="width:96px">可约座位</th>
-                <th style="width:96px">已约座位</th>
-                <th style="width:96px">座位总数</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="room in roomItems" :key="room.room_id">
-                <td class="ellip">{{ room.name }}<span class="muted small"> {{ [room.building, room.floor].filter(Boolean).join(' · ') }}</span></td>
-                <td>
-                  <STag :type="room.open ? 'success' : 'warning'" :title="(room.closed_reasons || []).join('；')">{{ room.open ? '开放' : '未开放' }}</STag>
-                </td>
-                <td class="num">{{ room.available_seats }}</td>
-                <td class="num">{{ room.booked_seats }}</td>
-                <td class="num">{{ room.total_seats }}</td>
-              </tr>
-            </tbody>
-          </table>
-          <SEmpty v-if="!boardRooms.length" description="当前没有可显示的空间" />
-          <SPagination v-model="roomPage" :pages="roomPages" :total="boardRooms.length" />
-        </div>
-      </div>
-      <p v-if="board" class="muted small">
-        近 10 分钟新增预约 <b>{{ board.recent_bookings_10m }}</b> 条；{{ board.shared_note }}
-      </p>
-    </section>
+    <LanBoardPanel
+      v-model:page="roomPage"
+      :board="board"
+      :loading="boardLoading"
+      :error="boardError"
+      :date-chips="dateChips"
+      :board-window="boardWindow"
+      :start-options="startOptions"
+      :end-options="endOptions"
+      :rooms="boardRooms"
+      :items="roomItems"
+      :pages="roomPages"
+      :campus-date-label="campusDateLabel"
+      @refresh="loadBoard"
+      @pick-date="pickDate"
+      @change-start="changeStart"
+      @change-end="changeEnd"
+    />
 
     <section class="card">
       <div class="card-title-row"><h3>怎么一起用</h3></div>
@@ -375,19 +308,6 @@ onUnmounted(() => {
 .lan-links { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 .lan-links li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
 .lan-links code { color: var(--text-2); word-break: break-all; }
-.chips { display: flex; gap: 8px; flex-wrap: wrap; }
-.lan-chip {
-  all: unset; padding: 7px 14px; border-radius: var(--r-full);
-  background: var(--surface-2); color: var(--text-2); font-size: 13px; cursor: pointer;
-  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
-}
-.lan-chip:hover { background: var(--surface-3); color: var(--text-1); }
-.lan-chip.active { background: var(--primary-weak); color: var(--primary-active); font-weight: 600; }
-.lan-board-controls { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
-.lan-field { display: flex; flex-direction: column; gap: 6px; min-width: 120px; }
-.lan-field span { color: var(--text-3); font-size: 12px; }
-.lan-device-table { min-width: 620px; }
-.lan-board-table { min-width: 640px; }
 .steps { margin: 0; padding-left: 18px; color: var(--text-2); line-height: 1.95; font-size: 14px; }
 .steps code { font-size: 12.5px; }
 .small { font-size: 12.5px; }
