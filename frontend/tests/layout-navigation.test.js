@@ -3,6 +3,7 @@ import test from 'node:test'
 import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { nextTick, reactive, ref, watch } from 'vue'
+import * as userMenuLogic from '../src/composables/useUserMenu.js'
 
 const flush = async () => { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)) }
 
@@ -23,7 +24,9 @@ async function loadComponent(file, props, exports, extra = {}) {
   await module.link(specifier => {
     const values = specifier === 'vue'
       ? { ref, watch, onMounted: extra.onMounted, onUnmounted: extra.onUnmounted }
-      : { default: {} }
+      : specifier.endsWith('/useUserMenu.js')
+        ? userMenuLogic
+        : { default: {} }
     return new vm.SyntheticModule(Object.keys(values), function () {
       for (const [key, value] of Object.entries(values)) this.setExport(key, value)
     }, { context })

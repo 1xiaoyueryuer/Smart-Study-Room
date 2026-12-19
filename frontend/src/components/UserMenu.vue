@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
+import { useUserMenu } from '../composables/useUserMenu.js'
 
 const props = defineProps({
   displayName: { type: String, default: '' },
@@ -14,28 +15,10 @@ const props = defineProps({
 const emit = defineEmits(['navigate', 'logout', 'theme'])
 
 const userMenuRef = ref(null)
-const userMenuOpen = ref(false)
-
-function navigate(index) {
-  userMenuOpen.value = false
-  emit('navigate', index)
-}
-
-function logout() {
-  userMenuOpen.value = false
-  emit('logout')
-}
-
-function onDocumentClick(event) {
-  if (userMenuOpen.value && userMenuRef.value && !userMenuRef.value.contains(event.target)) userMenuOpen.value = false
-}
-
-function onKeydown(event) {
-  if (event.key === 'Escape' && userMenuOpen.value) userMenuOpen.value = false
-}
-
-watch(() => props.routeKey, () => { userMenuOpen.value = false })
-
+const { userMenuOpen,navigate,logout,onDocumentClick,onKeydown,close }=useUserMenu({
+  emit,getMenuRef:()=>userMenuRef.value
+})
+watch(() => props.routeKey, () => close())
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   window.addEventListener('keydown', onKeydown)
