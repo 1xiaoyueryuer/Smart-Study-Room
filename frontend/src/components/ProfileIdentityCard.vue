@@ -1,39 +1,16 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { ref } from 'vue'
 import SButton from './ui/SButton.vue'
 import { useAuthStore } from '../stores/auth'
 import { useAvatarStore } from '../stores/avatar'
+import { useProfileAvatar } from '../composables/useProfileAvatar.js'
 
 const auth = useAuthStore()
 const avatarStore = useAvatarStore()
 const avatarInput = ref(null)
-const avatarError = ref('')
-const avatarInitial = computed(() => (auth.user?.real_name || '?').slice(0, 1))
-watch(() => auth.user?.id, () => avatarStore.load(), { immediate: true })
-
-function pickAvatar() {
-  avatarError.value = ''
-  avatarInput.value?.click()
-}
-function onAvatarFile(event) {
-  const file = event.target.files?.[0]
-  event.target.value = ''
-  if (!file) return
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { avatarError.value = '请选择 PNG、JPEG 或 WebP 图片'; return }
-  if (file.size > 2 * 1024 * 1024) { avatarError.value = '头像不能超过 2MB'; return }
-  const reader = new FileReader()
-  reader.onload = () => {
-    const value = String(reader.result || '')
-    if (!value.startsWith('data:image/')) { avatarError.value = '图片读取失败'; return }
-    avatarStore.setAvatar(value)
-  }
-  reader.onerror = () => { avatarError.value = '图片读取失败' }
-  reader.readAsDataURL(file)
-}
-function resetAvatar() {
-  avatarStore.reset()
-  avatarError.value = ''
-}
+const { avatarError,avatarInitial,pickAvatar,onAvatarFile,resetAvatar }=useProfileAvatar({
+  auth,avatarStore,getInput:()=>avatarInput.value
+})
 </script>
 
 <template>
