@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { userPayload, contactPayload, campusIdentityError } from '../src/components/admin/userForm.js'
+import * as userManagement from '../src/composables/useUserManagement.js'
 
 const valid = () => ({ username: 'new-user', real_name: '测试用户', campus_id: '202630001', role: 'staff', status: 'active', phone: '', email: '', password: '123456', reason: '创建教学账号' })
 test('creation requires identity and operation reason; credentials honor BCrypt byte limit', () => {
@@ -58,7 +59,7 @@ async function management(overrides = {}) {
   const source = (await readFile(new URL('../src/components/admin/UserManagement.vue', import.meta.url), 'utf8')).split('<script setup>')[1].split('</script>')[0]
   const module = new vm.SourceTextModule(source + '\nexport { form, editing, openCreate, openEdit, saveUser, loadUsers, dialog, formError, error }', { context })
   await module.link(specifier => {
-    const exports = mocks[specifier]
+    const exports = specifier.endsWith('/useUserManagement.js') ? userManagement : mocks[specifier]
     assert.ok(exports, specifier)
     return new vm.SyntheticModule(Object.keys(exports), function () { for (const [key, value] of Object.entries(exports)) this.setExport(key, value) }, { context })
   })
