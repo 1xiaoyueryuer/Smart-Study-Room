@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
 
 test('admin appeal detail keeps complaint-style original and progress tabs with matching content', async () => {
-  const source = await readFile(new URL('../src/components/admin/AppealManagement.vue', import.meta.url), 'utf8')
+  const source = (await Promise.all(['../src/components/admin/AppealManagement.vue','../src/composables/useAppealManagement.js'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.match(source, /activeDetailTab=ref\('original'\)/)
   assert.match(source, /activeDetailTab\.value='original'/)
   assert.match(source, /aria-label="申诉详情分类"/)
