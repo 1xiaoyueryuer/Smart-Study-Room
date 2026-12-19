@@ -7,6 +7,8 @@ import * as restrictionForm from '../src/composables/restrictionForm.js'
 import * as availabilitySelection from '../src/composables/availabilitySelection.js'
 import * as bookingLocation from '../src/composables/bookingLocation.js'
 import * as bookingPolicy from '../src/composables/bookingPolicy.js'
+import * as bookingEligibility from '../src/composables/useBookingEligibility.js'
+import * as bookingSeatQuery from '../src/composables/useBookingSeatQuery.js'
 import * as seatPresentation from '../src/components/seat3d/seatPresentation.js'
 import { statsClock } from './helpers/statsClock.js'
 
@@ -60,7 +62,7 @@ async function openBooking() {
   const source = file.split('<script setup>')[1].split('</script>')[0]
   const module = new vm.SourceTextModule(source + '\nexport { restricted, activeRestrictions, readOnlyBrowse }', { context })
   await module.link(specifier => {
-    const values = specifier.endsWith('.vue') ? { default: {} } : doubles[specifier]
+    const values = specifier.endsWith('.vue') ? { default: {} } : specifier.endsWith('/useBookingEligibility.js') ? bookingEligibility : specifier.endsWith('/useBookingSeatQuery.js') ? bookingSeatQuery : doubles[specifier]
     assert.ok(values, specifier)
     return new vm.SyntheticModule(Object.keys(values), function () {
       for (const [key, value] of Object.entries(values)) this.setExport(key, value)
