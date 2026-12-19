@@ -109,7 +109,8 @@ test('BookingView uses fixed start + duration + optional preference and no strat
     '../src/composables/useBookingSeatQuery.js',
     '../src/composables/useBookingLocation.js',
     '../src/composables/useBookingSeatPresentation.js',
-    '../src/composables/useBookingSubmission.js'
+    '../src/composables/useBookingSubmission.js',
+    '../src/composables/useBookingPolicy.js'
   ].map(file => readFile(new URL(file, import.meta.url), 'utf8')))).join(' ')
   assert.match(source, /座位偏好（可选）/)
   assert.match(source, /靠窗/)

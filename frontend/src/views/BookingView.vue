@@ -18,11 +18,12 @@ import { useBookingSeatQuery } from '../composables/useBookingSeatQuery.js'
 import { useBookingLocation } from '../composables/useBookingLocation.js'
 import { useBookingSeatPresentation } from '../composables/useBookingSeatPresentation.js'
 import { useBookingSubmission } from '../composables/useBookingSubmission.js'
+import { useBookingPolicy } from '../composables/useBookingPolicy.js'
 import SButton from '../components/ui/SButton.vue'
 import SDialog from '../components/ui/SDialog.vue'
 import RoomReviewsView from './RoomReviewsView.vue'
 import SBanner from '../components/ui/SBanner.vue'
-import { minuteValue, normalizeStartTime, parseLearningDuration, serverStartMinute } from '../composables/bookingPolicy.js'
+import { minuteValue, normalizeStartTime, parseLearningDuration } from '../composables/bookingPolicy.js'
 
 // ---- 条件区状态 ----
 const route = useRoute()
@@ -31,7 +32,7 @@ const show3D = ref(false)
 const submitting = ref(false)
 const strategy = ref('duration'), durationInput = ref(''), searchStart = ref('')
 const hasSearchInputs = computed(() => Boolean(searchStart.value.trim() && durationInput.value.trim()))
-let alive = true, policyRequest = 0
+let alive = true
 const policy = ref(null), policyLoading = ref(false), policyError = ref('')
 let seatQuery
 const locationState = useBookingLocation({
@@ -104,6 +105,10 @@ const {
   currentQueryMatches, chooseWindow, loadInitialLayout, loadAvailability,
   dispose: disposeSeatQuery
 } = seatQueryState
+const { loadPolicy, refreshPolicy, dispose: disposePolicy } = useBookingPolicy({
+  getBookingPolicy, policy, policyLoading, policyError, date, rooms, submitting,
+  isAlive: () => alive, clearSelection, invalidateQuery, loadRooms, refreshSeatMap, message
+})
 const {
   preferences, preferenceOptions, togglePreference, clearPreferences, isPreferredSeat,
   seatById, browseWindows, readOnlyBrowse, rankedResults, shortfall,
@@ -115,41 +120,6 @@ const {
 })
 function normalizeStartValue(value) { searchStart.value = value }
 function normalizeDurationValue(value) { durationInput.value = value }
-async function loadPolicy(initialize = false) {
-  const ticket = ++policyRequest
-  policyLoading.value = true
-  policyError.value = ''
-  try {
-    const response = await getBookingPolicy()
-    if (!alive || ticket !== policyRequest) return false
-    const value = response.data
-    if (!value || !Array.isArray(value.dates) || !value.dates.includes(value.campus_today) || value.min_duration_minutes !== 30) throw new Error('预约政策返回不完整')
-    serverStartMinute(value)
-    policy.value = value
-    if (initialize) {
-      date.value = value.campus_today; clearSelection()
-    }
-    return true
-  } catch {
-    if (!alive || ticket !== policyRequest) return false
-    policy.value = null
-    policyError.value = '暂时无法加载可约日期。'
-    return false
-  } finally { if (alive && ticket === policyRequest) policyLoading.value = false }
-}
-
-async function refreshPolicy() {
-  if (submitting.value || policyLoading.value) return
-  if (!await loadPolicy(!date.value)) return
-  if (!policy.value.dates.includes(date.value)) {
-    date.value = policy.value.campus_today
-    invalidateQuery()
-    message.info('原日期已不能预约，已切换到今天。')
-  }
-  if (!rooms.value.length) await loadRooms()
-  else await refreshSeatMap(true)
-}
-
 // ---- 平面图 ----
 function validateSearchCriteria() {
   const startTime = normalizeStartTime(searchStart.value)
@@ -193,7 +163,8 @@ function onSeatClick(s) {
 }
 
 onBeforeUnmount(() => {
-  alive = false; policyRequest++
+  alive = false
+  disposePolicy()
   disposeLocation()
   disposeEligibility()
   disposeSeatQuery()

@@ -12,6 +12,7 @@ import * as bookingSeatQuery from '../src/composables/useBookingSeatQuery.js'
 import * as bookingLocationHook from '../src/composables/useBookingLocation.js'
 import * as bookingSeatPresentation from '../src/composables/useBookingSeatPresentation.js'
 import * as bookingSubmission from '../src/composables/useBookingSubmission.js'
+import * as bookingPolicyHook from '../src/composables/useBookingPolicy.js'
 import * as seatPresentation from '../src/components/seat3d/seatPresentation.js'
 import { statsClock } from './helpers/statsClock.js'
 
@@ -65,7 +66,7 @@ async function openBooking() {
   const source = file.split('<script setup>')[1].split('</script>')[0]
   const module = new vm.SourceTextModule(source + '\nexport { restricted, activeRestrictions, readOnlyBrowse }', { context })
   await module.link(specifier => {
-    const values = specifier.endsWith('.vue') ? { default: {} } : specifier.endsWith('/useBookingEligibility.js') ? bookingEligibility : specifier.endsWith('/useBookingSeatQuery.js') ? bookingSeatQuery : specifier.endsWith('/useBookingLocation.js') ? bookingLocationHook : specifier.endsWith('/useBookingSeatPresentation.js') ? bookingSeatPresentation : specifier.endsWith('/useBookingSubmission.js') ? bookingSubmission : doubles[specifier]
+    const values = specifier.endsWith('.vue') ? { default: {} } : specifier.endsWith('/useBookingEligibility.js') ? bookingEligibility : specifier.endsWith('/useBookingSeatQuery.js') ? bookingSeatQuery : specifier.endsWith('/useBookingLocation.js') ? bookingLocationHook : specifier.endsWith('/useBookingSeatPresentation.js') ? bookingSeatPresentation : specifier.endsWith('/useBookingSubmission.js') ? bookingSubmission : specifier.endsWith('/useBookingPolicy.js') ? bookingPolicyHook : doubles[specifier]
     assert.ok(values, specifier)
     return new vm.SyntheticModule(Object.keys(values), function () {
       for (const [key, value] of Object.entries(values)) this.setExport(key, value)
