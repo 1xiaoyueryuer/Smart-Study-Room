@@ -3,6 +3,7 @@ import * as reviewManagement from '../src/composables/reviewManagement.js'
 import * as profileCredit from '../src/composables/useProfileCredit.js'
 import * as profileForms from '../src/composables/useProfileForms.js'
 import * as myReservationActions from '../src/composables/useMyReservationsActions.js'
+import * as myReservationsViewLogic from '../src/composables/useMyReservationsView.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
@@ -14,7 +15,7 @@ async function script(file, mocks, exports, extra={}) {
   const context=vm.createContext({defineExpose(){},defineProps:()=>({autoLoad:false}),...extra})
   const module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context})
   await module.link(specifier=>{
-    const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('/useProfileCredit.js')?profileCredit:null)||(specifier.endsWith('/useProfileForms.js')?profileForms:null)||(specifier.endsWith('/useMyReservationsActions.js')?myReservationActions:null)||(specifier.endsWith('/recordLabels.js')?{violationLabels}:null)||(specifier.endsWith('.vue')?{default:{}}:null)
+    const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('/useProfileCredit.js')?profileCredit:null)||(specifier.endsWith('/useProfileForms.js')?profileForms:null)||(specifier.endsWith('/useMyReservationsActions.js')?myReservationActions:null)||(specifier.endsWith('/useMyReservationsView.js')?myReservationsViewLogic:null)||(specifier.endsWith('/recordLabels.js')?{violationLabels}:null)||(specifier.endsWith('.vue')?{default:{}}:null)
     assert.ok(values,specifier)
     return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})
   })
@@ -344,7 +345,7 @@ test('late usage list response cannot restore earlier running duration after fin
   assert.equal(page.list.value[0].usage_record.duration_seconds,3600.125);assert.equal(page.list.value[0].status,'completed')
 })
 test('current UI removes temporary leave navigation and adapters while retaining explicit historical explanation',async()=>{
-  const mineSource=(await Promise.all(['../src/views/MyReservationsView.vue','../src/components/ReservationRecordsTable.vue','../src/components/ReservationLinkedCard.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
+  const mineSource=(await Promise.all(['../src/views/MyReservationsView.vue','../src/composables/useMyReservationsView.js','../src/components/ReservationRecordsTable.vue','../src/components/ReservationLinkedCard.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.doesNotMatch(mineSource,/key: 'temp_leave'|leave:\{key|return:\{key|leaveReservation|returnReservation|临离开/)
   assert.match(mineSource,/UsageRecordSummary :record="row.usage_record"/)
   assert.match(mineSource,/暂离时间/);assert.match(mineSource,/已结束/)
@@ -353,8 +354,8 @@ test('current UI removes temporary leave navigation and adapters while retaining
 })
 
 test('managed cancellation exposes immutable public reason and preserves usage even though reservation is cancelled',async()=>{
-  const source=(await Promise.all(['../src/views/MyReservationsView.vue','../src/components/ReservationRecordsTable.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
-  assert.match(source,/admin_resource_change:'因自习室调整取消，不扣分'/);assert.match(source,/取消原因：\{\{ row.termination_note \}\}/)
+  const source=(await Promise.all(['../src/views/MyReservationsView.vue','../src/composables/useMyReservationsView.js','../src/components/ReservationRecordsTable.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
+  assert.match(source,/admin_resource_change:\s*'因自习室调整取消，不扣分'/);assert.match(source,/取消原因：\{\{ row.termination_note \}\}/)
   assert.match(source,/<UsageRecordSummary :record="row.usage_record"/);assert.doesNotMatch(source,/coordination\.note|room\.resource_reason/)
 })
 
