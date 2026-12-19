@@ -2,8 +2,6 @@
 import PageHelp from '../components/PageHelp.vue'
 import {createRecordPager,recordFields} from '../composables/recordPage.js'
 import { useMyReservationsActions } from '../composables/useMyReservationsActions.js'
-import RecordFilters from '../components/RecordFilters.vue'
-import RecordPageControls from '../components/RecordPageControls.vue'
 
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
@@ -17,10 +15,9 @@ import {
 } from '../api/reservation'
 import SButton from '../components/ui/SButton.vue'
 import STag from '../components/ui/STag.vue'
-import SEmpty from '../components/ui/SEmpty.vue'
-import SBanner from '../components/ui/SBanner.vue'
-import UsageRecordSummary from '../components/UsageRecordSummary.vue'
 import ReviewEditor from '../components/ReviewEditor.vue'
+import ReservationRecordsTable from '../components/ReservationRecordsTable.vue'
+import ReservationLinkedCard from '../components/ReservationLinkedCard.vue'
 
 const router = useRouter()
 const route=useRoute()
@@ -89,6 +86,9 @@ const {
   cancelReservation, abandonReservation, checkoutReservation
 })
 
+function setFilters(value) { filters.value = value }
+function openReview(id) { return reviewEditor.value?.open(id) }
+
 const actionVariant = {
   primary: 'primary',
   danger: 'soft-danger',
@@ -134,105 +134,53 @@ onMounted(async()=>{await refreshAll();const target=reviewReservationParam(route
         </article>
       </section>
 
-      <section class="card mine-card">
-        <div class="card-title-row">
-          <h3>预约与使用记录</h3>
-          <SButton size="sm" :disabled="loading||busyId!==null" @click="refreshAll">刷新</SButton>
-        </div>
-        <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="loading||busyId!==null" @apply="pager.apply" />
+      <ReservationRecordsTable
+        :page-items="pageItems"
+        :has-items="filtered.length > 0"
+        :loading="loading"
+        :error="error"
+        :action-error="actionError"
+        :action-result="actionResult"
+        :action-result-id="actionResultId"
+        :show-violation-record="showViolationRecord"
+        :busy-id="busyId"
+        :filters="filters"
+        :fields="fields"
+        :snapshot="snapshot"
+        :snapshot-query="snapshotQuery"
+        :status-meta="statusMeta"
+        :source-meta="sourceMeta"
+        :termination-labels="terminationLabels"
+        :action-variant="actionVariant"
+        :deadline-of="deadlineOf"
+        :actions-of="actionsOf"
+        :do-action="doAction"
+        :request-occupation-help="requestOccupationHelp"
+        :show-review-entry="showReviewEntry"
+        :open-review="openReview"
+        :read-action-result="readActionResult"
+        @refresh="refreshAll"
+        @update:filters="setFilters"
+        @apply="pager.apply"
+        @page="pager.turn"
+      />
 
-        <p v-if="loading" role="status">正在更新预约…</p>
-        <SBanner v-if="error" type="error" :title="error"><SButton size="sm" :disabled="loading || busyId !== null" @click="refreshAll">重新加载预约</SButton></SBanner>
-        <SBanner v-if="actionError" type="error" :title="actionError">
-          <RouterLink v-if="showViolationRecord" to="/profile#violations">查看违规记录</RouterLink>
-          <SButton v-if="actionResultId !== null" size="sm" :disabled="loading || busyId !== null" @click="readActionResult">查询预约状态</SButton>
-        </SBanner>
-        <p v-if="actionResult" role="status">{{ actionResult }}</p>
-        <div v-list-motion="pageItems.map(row => row.id + row.status).join()" class="table-wrap mine-table-wrap">
-          <div class="table-scroll no-x" v-loading="loading" aria-label="预约记录">
-            <table class="table mine-table">
-              <colgroup>
-                <col style="width:11%" />
-                <col style="width:14%" />
-                <col style="width:8%" />
-                <col style="width:18%" />
-                <col style="width:30%" />
-                <col style="width:19%" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>日期 / 时段</th>
-                  <th>自习室 / 座位</th>
-                  <th>来源</th>
-                  <th>状态</th>
-                  <th>使用记录</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="row in pageItems" :key="row.id">
-                  <td class="num"><b>{{ row.res_date }}</b><div class="time-line">{{ row.start_time.slice(0, 5) }}–{{ row.end_time.slice(0, 5) }}</div></td>
-                  <td class="room-cell"><div class="room-name" :title="row.room_name">{{ row.room_name }}</div><div class="seat-line">座位 {{ row.seat_no }}</div></td>
-                  <td><STag>{{ sourceMeta[row.source] || row.source }}</STag></td>
-                  <td class="status-cell">
-                    <STag :type="statusMeta[row.status]?.type" dot :line="row.status === 'cancelled'">{{ statusMeta[row.status]?.text || row.status }}</STag>
-                    <div v-if="deadlineOf(row) && ['pending','checked_in'].includes(row.status)" class="deadline-line" :class="{ extended: deadlineOf(row).extended }">
-                      签到截止 <b>{{ deadlineOf(row).text }}</b>
-                      <span v-if="deadlineOf(row).extended">（原 {{ deadlineOf(row).baseText }}，已延期）</span>
-                    </div>
-                    <div class="termination-detail">{{ terminationLabels[row.termination_reason] || row.termination_reason || '—' }}</div>
-                    <div v-if="['admin_resource_change','admin_restriction'].includes(row.termination_reason) && row.termination_note" class="termination-detail">取消原因：{{ row.termination_note }}</div>
-                    <div v-if="row.ended_at" class="termination-detail">结束：{{ formatCampusDateTime(row.ended_at) }}</div>
-                    <div v-if="row.legacy_status === 'temp_leave'" class="termination-detail">历史预约曾登记暂离。</div>
-                  </td>
-                  <td class="usage-cell">
-                    <UsageRecordSummary :record="row.usage_record" />
-                    <div v-if="row.legacy_status === 'temp_leave' && row.leave_at" class="termination-detail">暂离时间：{{ formatCampusDateTime(row.leave_at) }}</div>
-                  </td>
-                  <td class="actions-cell">
-                    <span class="row-actions">
-                      <SButton v-for="a in actionsOf(row)" :key="a.key" size="sm" :variant="actionVariant[a.type]" :disabled="loading || !!error || busyId !== null" :loading="busyId === row.id" @click="doAction(row, a.key)">{{ a.label }}</SButton>
-                      <SButton v-if="showReviewEntry(row)" size="sm" variant="soft" :disabled="loading || !!error || busyId !== null" @click="reviewEditor?.open(row.id)">评价这次使用</SButton>
-                      <SButton size="sm" variant="soft" :disabled="loading || !!error || busyId !== null" @click="requestOccupationHelp(row)">座位被占求助</SButton>
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-            <SEmpty v-if="!filtered.length && !loading && !error" description="当前筛选条件下暂无预约记录" />
-          </div>
-        </div>
-        <RecordPageControls :snapshot="snapshot" :query="snapshotQuery" :fields="fields" :disabled="loading||busyId!==null" @page="pager.turn"/>
-      </section>
-
-      <section v-if="route.query.reservation_id" class="card">
-        <div class="card-title-row">
-          <h3>预约详情</h3>
-          <div class="row-actions">
-            <SButton v-if="linkedReservation" size="sm" :disabled="linkedLoading || busyId !== null" @click="readLinkedReservation">更新详情</SButton>
-            <SButton size="sm" @click="closeLinkedReservation">关闭详情</SButton>
-          </div>
-        </div>
-        <p v-if="linkedLoading" role="status">正在加载预约详情…</p>
-        <SBanner v-if="linkedError" type="error" :title="linkedError">
-          <SButton size="sm" :disabled="linkedLoading || busyId !== null" @click="readLinkedReservation">重新加载详情</SButton>
-        </SBanner>
-        <template v-if="linkedReservation">
-          <h4>{{ linkedReservation.room_name }} · {{ linkedReservation.seat_no }}</h4>
-          <p>{{ linkedReservation.res_date }} {{ linkedReservation.start_time }}—{{ linkedReservation.end_time }}</p>
-          <STag :type="statusMeta[linkedReservation.status]?.type">{{ statusMeta[linkedReservation.status]?.text || linkedReservation.status }}</STag>
-          <p v-if="deadlineOf(linkedReservation)" class="linked-deadline">
-            签到截止 <b>{{ deadlineOf(linkedReservation).text }}</b>
-            <span v-if="deadlineOf(linkedReservation).extended">（已延期，原 {{ deadlineOf(linkedReservation).baseText }}）</span>
-          </p>
-          <p v-if="linkedReservation.termination_reason">{{ terminationLabels[linkedReservation.termination_reason] || linkedReservation.termination_reason }}</p>
-          <UsageRecordSummary :record="linkedReservation.usage_record" />
-          <div class="row-actions">
-            <SButton v-for="action in actionsOf(linkedReservation)" :key="action.key" :disabled="busyId !== null" @click="doAction(linkedReservation, action.key)">{{ action.label }}</SButton>
-            <SButton v-if="showReviewEntry(linkedReservation)" variant="soft" :disabled="busyId !== null" @click="reviewEditor?.open(linkedReservation.id)">评价这次使用</SButton>
-          </div>
-        </template>
-      </section>
+      <ReservationLinkedCard
+        v-if="route.query.reservation_id"
+        :linked-reservation="linkedReservation"
+        :linked-loading="linkedLoading"
+        :linked-error="linkedError"
+        :busy-id="busyId"
+        :status-meta="statusMeta"
+        :termination-labels="terminationLabels"
+        :deadline-of="deadlineOf"
+        :actions-of="actionsOf"
+        :show-review-entry="showReviewEntry"
+        :read-linked-reservation="readLinkedReservation"
+        :close-linked-reservation="closeLinkedReservation"
+        :do-action="doAction"
+        :open-review="openReview"
+      />
 
       <ReviewEditor ref="reviewEditor"/>
     </div>
@@ -240,28 +188,7 @@ onMounted(async()=>{await refreshAll();const target=reviewReservationParam(route
 </template>
 
 <style scoped>
-
-
-.kpi-lg .kpi-num { font-size: 24px; }
 .mine-stack { display: flex; flex-direction: column; gap: 16px; }
-.mine-card { min-width: 0; }
-.mine-table-wrap { margin-top: 20px; overflow: hidden; }
-.mine-table-wrap .table-scroll { overflow-x: hidden; }
-.mine-table { width: 100%; table-layout: fixed; }
-.mine-table th, .mine-table td { padding: 10px; vertical-align: top; font-size: 13px; }
-.mine-table thead th { font-size: 11px; }
-.mine-table .num b { display: block; color: var(--text-1); font-weight: 600; font-variant-numeric: tabular-nums; }
-.time-line { color: var(--text-3); font-size: 12px; margin-top: 3px; }
-.room-cell { min-width: 0; }
-.room-name { color: var(--text-1); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.seat-line { color: var(--text-3); font-size: 12px; margin-top: 3px; }
-.status-cell, .usage-cell { min-width: 0; }
-.status-cell .termination-detail { max-width: none; }
-.actions-cell .row-actions { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; }
-.actions-cell :deep(.s-btn) { font-size: 11px; }
-.deadline-line { margin-top: 6px; color: var(--text-3); font-size: var(--fs-caption); white-space: nowrap; }
-.deadline-line b { color: var(--text-1); font-variant-numeric: tabular-nums; }
-.deadline-line.extended b { color: var(--amber-strong); }
 .pending-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
 .pending-card {
   display: flex;
@@ -281,7 +208,4 @@ onMounted(async()=>{await refreshAll();const target=reviewReservationParam(route
 .ext-tag { background: var(--amber-weak); color: var(--amber-strong); border-radius: var(--r-full); padding: 2px 8px; font-size: 11px; }
 .ext-hint { color: var(--text-4); font-size: 11px; }
 .pending-card .row-actions { margin-top: auto; }
-.linked-deadline { color: var(--text-2); font-size: var(--fs-body-sm); }
-.linked-deadline b { color: var(--amber-strong); font-variant-numeric: tabular-nums; }
-.termination-detail { font-size:var(--fs-caption); max-width:240px; overflow-wrap:anywhere; color:var(--text-3); margin-top:5px; }
 </style>

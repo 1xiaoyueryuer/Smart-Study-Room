@@ -42,7 +42,7 @@ test('reservation buttons use only server allowed_actions, never infer cancel or
   assert.equal(page.actionsOf(waiting(['not_implemented'])).length,0)
 })
 test('usage review entry is grouped with table row actions', async () => {
-  const source = await readFile(new URL('../src/views/MyReservationsView.vue', import.meta.url), 'utf8')
+  const source = await readFile(new URL('../src/components/ReservationRecordsTable.vue', import.meta.url), 'utf8')
   const actions = source.slice(source.indexOf('<td class="actions-cell">'), source.indexOf('</td>', source.indexOf('<td class="actions-cell">')))
   assert.match(actions, /showReviewEntry\(row\)[^>]*>评价这次使用/)
   assert.match(actions, /requestOccupationHelp\(row\)[^>]*>座位被占求助/)
@@ -343,7 +343,7 @@ test('late usage list response cannot restore earlier running duration after fin
   assert.equal(page.list.value[0].usage_record.duration_seconds,3600.125);assert.equal(page.list.value[0].status,'completed')
 })
 test('current UI removes temporary leave navigation and adapters while retaining explicit historical explanation',async()=>{
-  const mineSource=await readFile(new URL('../src/views/MyReservationsView.vue',import.meta.url),'utf8')
+  const mineSource=(await Promise.all(['../src/views/MyReservationsView.vue','../src/components/ReservationRecordsTable.vue','../src/components/ReservationLinkedCard.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.doesNotMatch(mineSource,/key: 'temp_leave'|leave:\{key|return:\{key|leaveReservation|returnReservation|临离开/)
   assert.match(mineSource,/UsageRecordSummary :record="row.usage_record"/)
   assert.match(mineSource,/暂离时间/);assert.match(mineSource,/已结束/)
@@ -352,7 +352,7 @@ test('current UI removes temporary leave navigation and adapters while retaining
 })
 
 test('managed cancellation exposes immutable public reason and preserves usage even though reservation is cancelled',async()=>{
-  const source=await readFile(new URL('../src/views/MyReservationsView.vue',import.meta.url),'utf8')
+  const source=(await Promise.all(['../src/views/MyReservationsView.vue','../src/components/ReservationRecordsTable.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.match(source,/admin_resource_change:'因自习室调整取消，不扣分'/);assert.match(source,/取消原因：\{\{ row.termination_note \}\}/)
   assert.match(source,/<UsageRecordSummary :record="row.usage_record"/);assert.doesNotMatch(source,/coordination\.note|room\.resource_reason/)
 })
