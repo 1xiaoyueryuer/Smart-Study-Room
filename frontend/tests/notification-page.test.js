@@ -6,6 +6,7 @@ import * as vue from 'vue'
 import * as recordPage from '../src/composables/recordPage.js'
 import * as myReservationActions from '../src/composables/useMyReservationsActions.js'
 import * as myReservationsViewLogic from '../src/composables/useMyReservationsView.js'
+import * as notificationsCenterLogic from '../src/composables/useNotificationsCenter.js'
 import * as notificationPage from '../src/composables/notificationPage.js'
 import * as campusDateTime from '../src/composables/campusDateTime.js'
 import {hasCompletedReviewUsage,reviewNotificationTarget,reviewReservationParam} from '../src/composables/reviewManagement.js'
@@ -13,7 +14,7 @@ const scope=()=>({isLoggedIn:true,isOrdinary:true,user:{id:1,role:'student'},tok
 const item=(id=1,extra={})=>({id,type:'reservation_success',is_read:false,title:'工程模拟消息',content:'本人业务消息正文',created_at:'2026-10-30T20:00+08:00',reservation_id:id+10,...extra})
 const defaultCounts={total:350,unread:7,by_type:{reservation_success:300,legacy_unknown:50}}
 const response=(query,items=[item()],counts=defaultCounts,total=counts.total)=>({items,total,page:query.page,page_size:query.page_size,server_now:'2026-10-30T20:00+08:00',counts})
-async function moduleFor(source,mocks,extra={}){const context=vm.createContext({defineExpose(){},...extra}),module=new vm.SourceTextModule(source,{context});await module.link(specifier=>{const values=mocks[specifier]||(specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context})});await module.evaluate();return module.namespace}
+async function moduleFor(source,mocks,extra={}){const context=vm.createContext({defineExpose(){},...extra}),module=new vm.SourceTextModule(source,{context});await module.link(specifier=>{const values=mocks[specifier]||(specifier.endsWith('/useNotificationsCenter.js')?notificationsCenterLogic:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context})});await module.evaluate();return module.namespace}
 async function badge(api){const auth=scope(),watchers=[];const m=await moduleFor(await readFile(new URL('../src/stores/notification.js',import.meta.url),'utf8'),{pinia:{defineStore:(name,setup)=>setup},vue:{ref:vue.ref,watch:(getter,cb)=>watchers.push(cb)},'../api/notification':{unreadCount:api},'./auth':{useAuthStore:()=>auth}});return {...m.useNotificationStore(),auth,watchers}}
 async function page(overrides={}){
  const auth=scope(),cleanup=[],mounted=[],calls=[]
