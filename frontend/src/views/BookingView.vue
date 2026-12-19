@@ -19,11 +19,12 @@ import { useBookingLocation } from '../composables/useBookingLocation.js'
 import { useBookingSeatPresentation } from '../composables/useBookingSeatPresentation.js'
 import { useBookingSubmission } from '../composables/useBookingSubmission.js'
 import { useBookingPolicy } from '../composables/useBookingPolicy.js'
+import { useBookingSearchOptions } from '../composables/useBookingSearchOptions.js'
+import { useBookingSeatActions } from '../composables/useBookingSeatActions.js'
 import SButton from '../components/ui/SButton.vue'
 import SDialog from '../components/ui/SDialog.vue'
 import RoomReviewsView from './RoomReviewsView.vue'
 import SBanner from '../components/ui/SBanner.vue'
-import { minuteValue, normalizeStartTime, parseLearningDuration } from '../composables/bookingPolicy.js'
 
 // ---- 条件区状态 ----
 const route = useRoute()
@@ -54,15 +55,11 @@ const {
   pickFloor, setRoom, pickRoom, pickDate, loadRooms, isRoomsLoaded,
   dispose: disposeLocation
 } = locationState
-const timePart = value => String(value).padStart(2, '0')
-const openingHour = 8, lastStartHour = 22
-const hourOptions = Array.from({ length: lastStartHour - openingHour + 1 }, (_, index) => timePart(index + openingHour))
-const minuteOptions = Array.from({ length: 60 }, (_, index) => timePart(index))
-const minLearningDuration = 30
-const maxDurationHours = lastStartHour - openingHour
-const maxLearningDuration = maxDurationHours * 60
-const durationHourOptions = Array.from({ length: maxDurationHours + 1 }, (_, index) => timePart(index))
-const lastDurationHour = timePart(maxDurationHours)
+const {
+  hourOptions, minuteOptions, minLearningDuration, maxLearningDuration,
+  durationHourOptions, lastDurationHour, normalizeStartValue,
+  normalizeDurationValue, validateSearchCriteria
+} = useBookingSearchOptions({ searchStart, durationInput })
 const presentation = ref('map')
 const eligibilityState = useBookingEligibility({
   getBookingEligibility,
@@ -118,20 +115,14 @@ const {
   room, seats, results, availability, selected, start, end, restricted,
   queryDirty, filterApplied, submitting, eligibilityLoading, loading, hasWindows, hoverTip
 })
-function normalizeStartValue(value) { searchStart.value = value }
-function normalizeDurationValue(value) { durationInput.value = value }
-// ---- 平面图 ----
-function validateSearchCriteria() {
-  const startTime = normalizeStartTime(searchStart.value)
-  const startMinute = minuteValue(startTime)
-  if (startMinute < openingHour * 60 || startMinute > lastStartHour * 60) throw new Error('开始时间须在08:00—22:00之间')
-  const learningMinutes = parseLearningDuration(durationInput.value, minLearningDuration, maxLearningDuration)
-  return { startTime, learningMinutes }
-}
-
 const seatPanel = ref(null)
 const seatCard = computed(() => seatPanel.value?.seatCard || seatPanel.value?.$el || null)
 const explorer = ref(null)
+const { open3D, onSeatClick } = useBookingSeatActions({
+  room, seats, selected, queryDirty, loading, mapError, submitting,
+  eligibilityLoading, restricted, hasWindows, clearSelection, chooseWindow,
+  message, hoverTip, show3D
+})
 const { bookingError, checkBookingResult, confirmBooking } = useBookingSubmission({
   isAlive: () => alive,
   policy, room, selected, selectedWindow, availability, date, start, end,
@@ -142,26 +133,6 @@ const { bookingError, checkBookingResult, confirmBooking } = useBookingSubmissio
   ConfirmationSummary: BookingConfirmationSummary,
   getExplorer: () => explorer.value
 })
-function open3D() {
-  if (submitting.value || !room.value || loading.value || mapError.value || !seats.value.length) return
-  hoverTip.value = null
-  show3D.value = true
-}
-
-function onSeatClick(s) {
-  if (queryDirty.value || loading.value || mapError.value || submitting.value || eligibilityLoading.value || restricted.value) return
-  if (!room.value?.enabled) { message.info(`空间已停用：${room.value?.resource_reason || '请查看资源说明'}`); return }
-  if (s.status !== 'available') {
-    message.info(`${s.status === 'maintenance' ? '该座位维护中' : '该座位已停用'}：${s.resource_reason || '未提供原因'}`)
-    return
-  }
-  if (!hasWindows(s)) { message.info((s.closed_reasons || []).join('；') || '该座位在所选日期无满足条件的连续空档'); return }
-  if (selected.value?.id !== s.id) clearSelection()
-  selected.value = s
-  const first = s.matching_windows?.[0] || s.available_windows?.[0]
-  if (first) chooseWindow(first)
-}
-
 onBeforeUnmount(() => {
   alive = false
   disposePolicy()
