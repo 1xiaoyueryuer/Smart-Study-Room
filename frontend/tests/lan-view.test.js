@@ -6,6 +6,7 @@ import { computed, ref } from 'vue'
 import * as lanBoard from '../src/composables/lanBoard.js'
 import * as usePagination from '../src/composables/usePagination.js'
 import * as lanViewData from '../src/composables/useLanViewData.js'
+import * as lanCopyLogic from '../src/composables/useLanCopy.js'
 
 const policyData = {
   dates: ['2026-11-28', '2026-11-29', '2026-11-30'],
@@ -67,6 +68,8 @@ export {loadPolicy,loadInfo,loadQr,loadDevices,loadBoard,pickDate,changeStart,ch
       exports = lanBoard
     } else if (specifier.endsWith('/useLanViewData.js')) {
       exports = lanViewData
+    } else if (specifier.endsWith('/useLanCopy.js')) {
+      exports = lanCopyLogic
     } else if (specifier === '../composables/usePagination') {
       exports = usePagination
     } else if (specifier === '../components/ui/feedback') {

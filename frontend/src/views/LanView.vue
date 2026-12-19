@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { onMounted, onUnmounted } from 'vue'
 import { getLanInfo, listLanDevices, getLanBoard, getLanQr } from '../api/lan'
 import { getBookingPolicy } from '../api/reservation'
 import { accessLabel, roleLabel, activeLabel } from '../composables/lanBoard'
@@ -11,8 +11,8 @@ import STag from '../components/ui/STag.vue'
 import LanDevicesPanel from '../components/LanDevicesPanel.vue'
 import LanBoardPanel from '../components/LanBoardPanel.vue'
 import { useLanViewData } from '../composables/useLanViewData.js'
+import { useLanCopy } from '../composables/useLanCopy.js'
 
-const copied = ref('')
 const {
   info, devices, board, policy, dates, boardWindow, boardRooms,
   devicePage, devicePages, deviceItems, roomPage, roomPages, roomItems,
@@ -29,24 +29,12 @@ const {
   revokeObjectUrl: url => URL.revokeObjectURL(url)
 })
 
-async function copy(text) {
-  if (!text) return
-  try {
-    await navigator.clipboard.writeText(text)
-  } catch {
-    const area = document.createElement('textarea')
-    area.value = text
-    area.style.position = 'fixed'
-    area.style.opacity = '0'
-    document.body.appendChild(area)
-    area.select()
-    document.execCommand('copy')
-    area.remove()
-  }
-  copied.value = text
-  message.success('接入地址已复制')
-  setTimeout(() => { if (copied.value === text) copied.value = '' }, 2000)
-}
+const { copied,copy }=useLanCopy({
+  message,
+  getNavigator:()=>navigator,
+  getDocument:()=>document,
+  setTimeoutFn:(callback,delay)=>setTimeout(callback,delay)
+})
 
 onMounted(mount)
 onUnmounted(dispose)
