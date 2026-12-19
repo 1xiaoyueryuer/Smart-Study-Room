@@ -40,33 +40,27 @@ const {
 } = useHomeStats({ auth, createStatsRefresh, getOverview })
 const {
   unread,shortcuts,zones,statusText,timeText,
-  adminHeroActions,userHeroActions,adminKpis,userKpis
+  adminHeroActions,userHeroActions,adminKpis,userKpis,
+  startUnread,stopUnread
 }=useHomeDashboard({
   auth,notifStore,pendingCount,checkedInCount,completedCount,totalCount,
-  inUseNow,openAvailableSeats,currentUsageText,complaintTodoCount
+  inUseNow,openAvailableSeats,currentUsageText,complaintTodoCount,
+  setIntervalFn:(callback,delay)=>setInterval(callback,delay),
+  clearIntervalFn:timer=>clearInterval(timer)
 })
-let unreadTimer = null
 let disposed = false
-
-function refreshUnread() {
-  notifStore.refresh()
-}
 
 onMounted(async () => {
   startStats()
   await Promise.all([loadReservations(), loadCancellations()])
   if (disposed) return
-  refreshUnread()
-  unreadTimer = setInterval(refreshUnread, 30000)
+  startUnread()
 })
 
 onUnmounted(() => {
   disposed = true
   stopStats()
-  if (unreadTimer) {
-    clearInterval(unreadTimer)
-    unreadTimer = null
-  }
+  stopUnread()
 })
 </script>
 

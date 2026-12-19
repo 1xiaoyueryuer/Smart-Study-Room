@@ -3,9 +3,19 @@ import { computed } from 'vue'
 export function useHomeDashboard({
   auth, notifStore,
   pendingCount, checkedInCount, completedCount, totalCount,
-  inUseNow, openAvailableSeats, currentUsageText, complaintTodoCount
+  inUseNow, openAvailableSeats, currentUsageText, complaintTodoCount,
+  setIntervalFn, clearIntervalFn
 }) {
   const unread = computed(() => notifStore.unread)
+  let unreadTimer = null
+  function refreshUnread() { notifStore.refresh() }
+  function startUnread() {
+    refreshUnread()
+    unreadTimer = setIntervalFn(refreshUnread, 30000)
+  }
+  function stopUnread() {
+    if (unreadTimer !== null) { clearIntervalFn(unreadTimer); unreadTimer = null }
+  }
 
   const shortcuts = computed(() => auth.isAdmin
     ? [
@@ -60,6 +70,7 @@ export function useHomeDashboard({
 
   return {
     unread, shortcuts, zones, statusText, timeText,
-    adminHeroActions, userHeroActions, adminKpis, userKpis
+    adminHeroActions, userHeroActions, adminKpis, userKpis,
+    refreshUnread, startUnread, stopUnread
   }
 }
