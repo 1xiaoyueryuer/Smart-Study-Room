@@ -172,7 +172,7 @@ test('restriction notice formats persisted ISO deadlines as campus time to secon
  assert.equal(notificationPage.restrictionNoticeOf({...notice,content:'损坏的限制通知'}),null)
  assert.equal(notificationPage.notificationContent({...notice,content:'历史限制截止：2026-12-14T10:45:32.869980+08'}),'历史限制截止：2026-12-14 10:45:32')
  assert.equal(notificationPage.notificationContent({...notice,type:'system',content:'系统记录：2026-12-14T10:45:32.869980+08'}),'系统记录：2026-12-14T10:45:32.869980+08')
- const source=await readFile(new URL('../src/views/NotificationsView.vue',import.meta.url),'utf8')
+ const source=(await Promise.all(['../src/views/NotificationsView.vue','../src/components/NotificationDetailPanel.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
  assert.match(source,/需要取消预约或提交申诉时/);assert.match(source,/较早的消息如果没有相关事项入口/);assert.match(source,/@click="refreshMessages\(\)">检查已读状态/)
  assert.match(source,/v-if="selectedRestrictionNotice"/);assert.match(source,/限制截止时间/);assert.doesNotMatch(source,/无可靠关联的历史消息不根据正文猜测目标|数量汇总覆盖本人的全部消息/)
 })
