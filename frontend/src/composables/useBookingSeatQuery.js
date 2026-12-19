@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import { windowKey } from './availabilitySelection.js'
 import { minuteValue, minuteText, validateAvailabilitySnapshot } from './bookingPolicy.js'
+import { validAvailabilityResponse, availabilityWindowsConsistent } from './availabilityResponse.js'
 
 export function useBookingSeatQuery({
   roomId,
@@ -186,7 +187,7 @@ export function useBookingSeatQuery({
       const response = await getAvailability(query.roomId, query.date, query.strategy, query.requiredMinutes, query.startTime, query.learningMinutes)
       if (!isAlive() || requestId !== mapRequest || !currentQueryMatches({room_id: query.roomId, date: query.date, strategy: query.strategy, filter_start_time: query.startTime, learning_minutes: query.learningMinutes})) return
       const value = response.data
-      if (!value || value.room?.id !== query.roomId || value.date !== query.date || value.strategy !== query.strategy || value.required_minutes !== query.requiredMinutes || value.learning_minutes !== query.learningMinutes || value.start_time !== query.startTime || value.campus_zone !== 'Asia/Shanghai' || !value.server_now || !value.computed_at || !Array.isArray(value.seats) || !Array.isArray(value.results) || value.seats.some(seat => !Array.isArray(seat.available_windows) || !Array.isArray(seat.all_windows) || !Array.isArray(seat.matching_windows))) throw new Error('连续空档响应不完整，请重新查询')
+      if (!validAvailabilityResponse(query, value)) throw new Error('连续空档响应不完整，请重新查询')
       try {
         validateAvailabilitySnapshot(query.date, criteria.startTime, criteria.learningMinutes, value)
       } catch (failure) {
@@ -202,10 +203,7 @@ export function useBookingSeatQuery({
         mapErrorText.value = ''
         return
       }
-      const windows = value.seats.flatMap(seat => seat.matching_windows)
-      const keys = new Set(windows.map(windowKey))
-      const byKey = new Map(windows.map(window => [windowKey(window), window]))
-      if (windows.length !== value.results.length || keys.size !== windows.length || value.results.some(window => !keys.has(windowKey(window)) || ['duration_minutes','wait_minutes','seat_no','row_no','col_no','suggested_start','suggested_end'].some(key => window[key] !== byKey.get(windowKey(window))[key])) || value.seats.some(seat => seat.all_windows.some(window => window.seat_id !== seat.id || window.room_id !== query.roomId || minuteValue(window.available_end, true) - minuteValue(window.available_start) !== window.duration_minutes || !Number.isInteger(window.wait_minutes) || window.wait_minutes < 0) || seat.matching_windows.some(window => window.seat_id !== seat.id || window.room_id !== query.roomId || window.duration_minutes < query.learningMinutes || minuteValue(window.suggested_start) < minuteValue(query.startTime) || minuteValue(window.suggested_end, true) - minuteValue(window.suggested_start) !== query.learningMinutes || minuteValue(window.suggested_end, true) > minuteValue(window.available_end, true)))) throw new Error('图与列表空档数据不一致，请重新查询')
+      if (!availabilityWindowsConsistent(query, value)) throw new Error('图与列表空档数据不一致，请重新查询')
       // 本页流程要求严格从所选开始时间起连续满足学习时长；后端“可稍晚开始”的候选不进入可选集合。
       const requestedEnd = minuteText(minuteValue(query.startTime) + query.learningMinutes)
       for (const seat of value.seats) seat.matching_windows = seat.matching_windows.filter(window => window.suggested_start === query.startTime && window.suggested_end === requestedEnd)
