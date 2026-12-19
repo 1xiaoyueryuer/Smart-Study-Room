@@ -10,7 +10,6 @@ import SInput from '../components/ui/SInput.vue'
 import SButton from '../components/ui/SButton.vue'
 import SDialog from '../components/ui/SDialog.vue'
 import { useAuthStore } from '../stores/auth'
-import { useAvatarStore } from '../stores/avatar'
 import { getCreditOverview } from '../api/credit'
 import SEmpty from '../components/ui/SEmpty.vue'
 import RemindersPanel from '../components/RemindersPanel.vue'
@@ -19,77 +18,26 @@ import RestrictionsPanel from '../components/RestrictionsPanel.vue'
 import ViolationsPanel from '../components/ViolationsPanel.vue'
 import SBanner from '../components/ui/SBanner.vue'
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
+import ProfileIdentityCard from '../components/ProfileIdentityCard.vue'
+import { useProfileCredit } from '../composables/useProfileCredit.js'
 
 const auth = useAuthStore()
 const campusNumberLabels = { student: '学号', staff: '工号', admin: '工号' }
 const campusNumberLabel = computed(() => campusNumberLabels[auth.user?.role] || '校园编号')
 const campusNumber = computed(() => auth.user?.campus_id || (auth.user?.role === 'student' ? auth.user.student_no : null) || '未登记')
 const route = useRoute()
-const overview = ref(null)
-const creditLoading = ref(false), creditError = ref('')
-const creditHintOpen = ref(false)
-const creditChange = ref(0)
 const restrictionsPanel = ref(null)
-let creditRefreshTimer
-let creditChangeTimer
-let lastCredit
-let active = true
-
-function rememberCredit(userId, score) {
-  const key = `studyroom.profile-credit.${userId}`
-  let previous = lastCredit?.key === key ? lastCredit.score : null
-  try {
-    const stored = sessionStorage.getItem(key)
-    if (previous === null && stored !== null && Number.isFinite(Number(stored))) {
-      previous = Number(stored)
-    }
-    sessionStorage.setItem(key, String(score))
-  } catch {
-    // Continue comparing within this visit if browser storage is unavailable.
-  }
-  lastCredit = { key, score }
-  return previous === null ? 0 : score - previous
-}
-
-function scheduleCreditRefresh(snapshot) {
-  clearTimeout(creditRefreshTimer)
-  const delay = Date.parse(snapshot?.reset_at) - Date.parse(snapshot?.server_now)
-  if (delay > 0) {
-    creditRefreshTimer = setTimeout(() => {
-      void loadCredit(false)
-      void restrictionsPanel.value?.refresh()
-    }, delay)
-  }
-}
-
-async function loadCredit(announceChange = true) {
-  if (!active || creditLoading.value) return
-  const userId = auth.user?.id
-  creditLoading.value = true
-  creditError.value = ''
-  clearTimeout(creditChangeTimer)
-  creditChange.value = 0
-  try {
-    const { data } = await getCreditOverview()
-    if (!active || auth.user?.id !== userId) return
-    overview.value = data
-    if (userId != null && !data?.history_only && Number.isFinite(data?.score)) {
-      const change = rememberCredit(userId, data.score)
-      if (announceChange && change) {
-        creditChange.value = change
-        creditChangeTimer = setTimeout(() => { creditChange.value = 0 }, 3600)
-      }
-    }
-    scheduleCreditRefresh(data)
-  } catch (failure) {
-    if (!active || auth.user?.id !== userId) return
-    overview.value = null
-    creditHintOpen.value = false
-    creditError.value = failure.message
-  } finally {
-    if (active) creditLoading.value = false
-  }
-}
+const {
+  overview, creditLoading, creditError, creditHintOpen, creditChange,
+  creditLogs, loadCredit, dispose: disposeCredit
+} = useProfileCredit({
+  auth,
+  getCreditOverview,
+  getRestrictionsPanel: () => restrictionsPanel.value,
+  getStorage: () => (typeof sessionStorage !== 'undefined' ? sessionStorage : null),
+  setTimeoutFn: (callback, delay) => setTimeout(callback, delay),
+  clearTimeoutFn: timer => clearTimeout(timer)
+})
 const contacts = ref({ phone: '', email: '' })
 const profileLoading = ref(false)
 const profileError = ref('')
@@ -167,49 +115,9 @@ onMounted(async () => {
   await loadCredit()
 })
 onBeforeUnmount(() => {
-  active = false
-  clearTimeout(creditRefreshTimer)
-  clearTimeout(creditChangeTimer)
-})
-const creditLogs = computed(() => {
-  const current = overview.value?.history_only ? [] : overview.value?.logs ?? []
-  const historical = overview.value?.historical_logs ?? (overview.value?.history_only ? overview.value.logs ?? [] : [])
-  return [
-    ...current.map(row => ({ ...row, recordKey: `current:${row.id}`, historical: false })),
-    ...historical.map(row => ({ ...row, recordKey: `historical:${row.id}`, historical: true }))
-  ]
+  disposeCredit()
 })
 const { page, pages, pageItems } = usePagination(creditLogs, null)
-
-// 头像：后端暂无上传接口，先保存在本机浏览器；导航与正文共用同一 store。
-const avatarInput = ref(null)
-const avatarError = ref('')
-const avatarInitial = computed(() => (auth.user?.real_name || '?').slice(0, 1))
-const avatarStore = useAvatarStore()
-watch(() => auth.user?.id, () => avatarStore.load(), { immediate: true })
-function pickAvatar() {
-  avatarError.value = ''
-  avatarInput.value?.click()
-}
-function onAvatarFile(event) {
-  const file = event.target.files?.[0]
-  event.target.value = ''
-  if (!file) return
-  if (!/^image\/(png|jpeg|webp)$/.test(file.type)) { avatarError.value = '请选择 PNG、JPEG 或 WebP 图片'; return }
-  if (file.size > 2 * 1024 * 1024) { avatarError.value = '头像不能超过 2MB'; return }
-  const reader = new FileReader()
-  reader.onload = () => {
-    const value = String(reader.result || '')
-    if (!value.startsWith('data:image/')) { avatarError.value = '图片读取失败'; return }
-    avatarStore.setAvatar(value)
-  }
-  reader.onerror = () => { avatarError.value = '图片读取失败' }
-  reader.readAsDataURL(file)
-}
-function resetAvatar() {
-  avatarStore.reset()
-  avatarError.value = ''
-}
 
 const profileTabs = [
   { key: 'restrictions', label: '预约状态', title: '预约状态与限制' },
@@ -239,25 +147,7 @@ watch(() => route.fullPath, () => {
     </header>
     <div class="split profile-split" :class="{ 'profile-admin': auth.isAdmin }">
     <div class="split-left">
-      <!-- 用户卡片 -->
-      <section class="card profile-card responsive-compact">
-        <div class="avatar-lg">
-          <img v-if="avatarStore.data" :src="avatarStore.data" alt="本人头像" />
-          <span v-else>{{ avatarInitial }}</span>
-        </div>
-        <div class="profile-name">{{ auth.user?.real_name || '未登记' }}</div>
-        <div style="margin-top: 10px">
-          <span class="role-pill" :class="auth.isAdmin ? 'role-pill--admin' : 'role-pill--student'">
-            {{ auth.roleLabel }}
-          </span>
-        </div>
-        <div class="avatar-actions">
-          <SButton size="sm" @click="pickAvatar">更换头像</SButton>
-          <SButton v-if="avatarStore.data" size="sm" variant="ghost" @click="resetAvatar">恢复默认</SButton>
-        </div>
-        <input ref="avatarInput" class="sr-only" type="file" accept="image/png,image/jpeg,image/webp" @change="onAvatarFile" />
-        <p v-if="avatarError" class="avatar-error">{{ avatarError }}</p>
-      </section>
+      <ProfileIdentityCard />
 
       <!-- 基本信息 + 联系方式与登录密码 -->
       <section class="card responsive-compact profile-combined-card">
@@ -441,32 +331,6 @@ watch(() => route.fullPath, () => {
 .credit-table { min-width: 640px; }
 
 
-.profile-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  background: radial-gradient(120% 100% at 50% 0%, var(--primary-faint) 0%, var(--surface-2) 72%);
-  padding: 28px 20px;
-}
-.avatar-lg {
-  width: 104px;
-  height: 104px;
-  border-radius: 26px;
-  background: var(--primary-weak);
-  color: var(--primary-active);
-  display: grid;
-  place-items: center;
-  font-size: 42px;
-  font-weight: 700;
-  margin: 0 0 18px;
-  overflow: hidden;
-  box-shadow: 0 0 0 6px var(--surface), 0 0 0 7px var(--primary-weak), var(--shadow-2);
-}
-.avatar-lg img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.avatar-actions { display: flex; justify-content: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
-.avatar-error { color: var(--red-strong); font-size: var(--fs-caption); margin-top: 8px; }
 .credit-row { position: relative; gap: 8px; }
 .credit-label, .credit-inline { display: inline-flex; align-items: center; gap: 8px; }
 .credit-help-button {
@@ -546,33 +410,6 @@ watch(() => route.fullPath, () => {
 @media (prefers-reduced-motion: reduce) {
   .credit-reaction-enter-active, .credit-reaction-leave-active { transition: none; }
 }
-.profile-name {
-  font-size: 20px;
-  font-weight: 650;
-  color: var(--text-1);
-  letter-spacing: -.01em;
-}
-.profile-sub {
-  font-size: var(--fs-caption);
-  color: var(--text-3);
-  margin-top: 3px;
-}
-.role-pill {
-  display: inline-flex;
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
-  padding: 4px 10px;
-  border-radius: var(--r-full);
-}
-.role-pill--student {
-  background: var(--primary-weak);
-  color: var(--primary-active);
-}
-.role-pill--admin {
-  background: var(--red-weak);
-  color: var(--red-strong);
-}
 
 .info-row {
   display: flex;
@@ -588,35 +425,6 @@ watch(() => route.fullPath, () => {
 .info-value.status-off { color: var(--red-strong); }
 .info-row b.status-off { color: var(--red-strong); }
 
-.credit-box {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 8px 0 4px;
-}
-.score-num {
-  font-size: 30px;
-  font-weight: 700;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-.score-label {
-  font-size: var(--fs-caption);
-  color: var(--text-3);
-  margin-top: 3px;
-}
-.rule-tip {
-  margin-top: 14px;
-  padding: 10px 12px;
-  background: var(--surface-3);
-  border-radius: var(--r-lg);
-  font-size: var(--fs-caption);
-  color: var(--text-3);
-  line-height: 1.6;
-  width: 100%;
-  box-sizing: border-box;
-  text-align: center;
-}
 
 .up   { color: var(--green-strong); font-weight: 700; font-variant-numeric: tabular-nums; }
 .down { color: var(--red-strong); font-weight: 700; font-variant-numeric: tabular-nums; }
