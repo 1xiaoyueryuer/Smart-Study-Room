@@ -1,9 +1,7 @@
 <script setup>
-import SAnimatedNumber from '../components/ui/SAnimatedNumber.vue'
 import { h, ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { onBeforeRouteUpdate, useRoute } from 'vue-router'
 import SeatExplorer from '../components/seat3d/SeatExplorer.vue'
-import SeatPlanDesk from '../components/SeatPlanDesk.vue'
 import BookingConfirmationSummary from '../components/BookingConfirmationSummary.vue'
 import { seatType, zoneName, getWindowSides, seatPreferenceCount, matchesSeatPreferences } from '../components/seat3d/seatPresentation'
 import { message, confirmDialog } from '../components/ui/feedback'
@@ -15,12 +13,13 @@ import { windowKey, validateWindowSlot, shortfallText, buildBrowseWindowRows } f
 import { MISSING_LOCATION, locationValue, locationOptions, bookingZone, findRoomInZone } from '../composables/bookingLocation.js'
 import { bookingRestrictionDetails, activeBookingRestrictions, isBookingRestricted, validEligibility } from '../composables/restrictionForm.js'
 import BookingRestrictionNotice from '../components/BookingRestrictionNotice.vue'
+import BookingLocationBar from '../components/BookingLocationBar.vue'
+import BookingFilterPanel from '../components/BookingFilterPanel.vue'
+import BookingSeatGrid from '../components/BookingSeatGrid.vue'
 import SButton from '../components/ui/SButton.vue'
 import SDialog from '../components/ui/SDialog.vue'
 import RoomReviewsView from './RoomReviewsView.vue'
-import SSelect from '../components/ui/SSelect.vue'
 import STag from '../components/ui/STag.vue'
-import SInput from '../components/ui/SInput.vue'
 import SBanner from '../components/ui/SBanner.vue'
 import { minuteValue, minuteText, normalizeStartTime, parseLearningDuration, serverStartMinute, validateAvailabilitySnapshot } from '../composables/bookingPolicy.js'
 
@@ -113,18 +112,7 @@ const minLearningDuration = 30
 const maxDurationHours = lastStartHour - openingHour
 const maxLearningDuration = maxDurationHours * 60
 const durationHourOptions = Array.from({ length: maxDurationHours + 1 }, (_, index) => timePart(index))
-const durationHour = ref(''), durationMinute = ref('')
 const lastDurationHour = timePart(maxDurationHours)
-const durationMinuteOptions = computed(() => {
-  if (durationHour.value === '00') return minuteOptions.slice(minLearningDuration)
-  if (durationHour.value === lastDurationHour) return minuteOptions.slice(0, 1)
-  return minuteOptions
-})
-const timePicker = ref(null), timeToggle = ref(null)
-const durationPicker = ref(null), durationToggle = ref(null)
-const openTimeMenu = ref('')
-const pickerHour = ref(''), pickerMinute = ref('')
-const pickerMinutes = computed(() => pickerHour.value === '22' ? ['00'] : minuteOptions)
 const selectedWindow = ref(null), results = ref([]), availability = ref(null), presentation = ref('map')
 const filterApplied = ref(false)
 let alive = true, policyRequest = 0, roomsRequest = 0
@@ -277,73 +265,8 @@ function changeSearchInput(field, value) {
 }
 function changeDuration(value) { changeSearchInput(durationInput, value) }
 function changeSearchStart(value) { changeSearchInput(searchStart, value) }
-function applyPickedDuration() {
-  if (durationHour.value === lastDurationHour) durationMinute.value = '00'
-  else if (durationMinute.value && !durationMinuteOptions.value.includes(durationMinute.value)) {
-    durationMinute.value = durationMinuteOptions.value[0]
-  }
-  if (durationHour.value && durationMinute.value) changeDuration(`${durationHour.value}:${durationMinute.value}`)
-}
-function normalizeDurationInput() {
-  if (!durationInput.value.trim()) return
-  try { durationInput.value = minuteText(parseLearningDuration(durationInput.value, minLearningDuration, maxLearningDuration)) }
-  catch { /* 保留原输入，供用户按提示修改。 */ }
-}
-function normalizeSearchStart() {
-  if (!searchStart.value.trim()) return
-  try { searchStart.value = normalizeStartTime(searchStart.value) }
-  catch { /* 保留原输入，供用户按提示修改。 */ }
-}
-function toggleTimeMenu() {
-  if (submitting.value || !policy.value) return
-  if (openTimeMenu.value === 'start') {
-    openTimeMenu.value = ''
-    return
-  }
-  pickerHour.value = ''
-  pickerMinute.value = ''
-  try {
-    const [hour, minute] = normalizeStartTime(searchStart.value).split(':')
-    if (hourOptions.includes(hour) && (hour !== '22' || minute === '00')) {
-      pickerHour.value = hour
-      pickerMinute.value = minute
-    }
-  } catch { /* 未填完整时由用户选择小时和分钟。 */ }
-  openTimeMenu.value = 'start'
-}
-function toggleDurationMenu() {
-  if (submitting.value || !policy.value) return
-  if (openTimeMenu.value === 'duration') {
-    openTimeMenu.value = ''
-    return
-  }
-  durationHour.value = ''
-  durationMinute.value = ''
-  try {
-    const minutes = parseLearningDuration(durationInput.value, minLearningDuration, maxLearningDuration)
-    const [hour, minute] = minuteText(minutes).split(':')
-    durationHour.value = hour
-    durationMinute.value = minute
-  } catch { /* 未填完整时由用户选择小时和分钟。 */ }
-  openTimeMenu.value = 'duration'
-}
-function applyPickedTime() {
-  if (pickerHour.value === '22') pickerMinute.value = '00'
-  if (pickerHour.value && pickerMinute.value) changeSearchStart(`${pickerHour.value}:${pickerMinute.value}`)
-}
-function closeTimeMenuOnOutside(event) {
-  if (!openTimeMenu.value) return
-  const picker = openTimeMenu.value === 'start' ? timePicker : durationPicker
-  if (!picker.value?.contains(event.target)) openTimeMenu.value = ''
-}
-function closeTimeMenuOnKey(event) {
-  if (event.key !== 'Escape' || !openTimeMenu.value) return
-  const isStart = openTimeMenu.value === 'start'
-  const picker = isStart ? timePicker : durationPicker
-  const toggle = isStart ? timeToggle : durationToggle
-  openTimeMenu.value = ''
-  if (picker.value?.contains(event.target)) toggle.value?.focus()
-}
+function normalizeStartValue(value) { searchStart.value = value }
+function normalizeDurationValue(value) { durationInput.value = value }
 function currentQueryMatches(query) {
   if (roomId.value !== query.room_id || date.value !== query.date || strategy.value !== query.strategy) return false
   try {
@@ -553,6 +476,10 @@ function onSeatClick(s) {
   if (first) chooseWindow(first)
 }
 
+function seatDisabled(s) {
+  return eligibilityLoading.value || restricted.value || !room.value?.enabled || !hasWindows(s) || s.status !== 'available' || loading.value || submitting.value || queryDirty.value
+}
+
 async function confirmBooking() {
   const selectedSeat = selected.value
   if (eligibilityLoading.value || restricted.value || queryDirty.value || !policy.value || !room.value?.enabled || !selectedSeat || submitting.value || loading.value || mapError.value || !selectedWindow.value || selectedSeat.status !== 'available' || !hasWindows(selectedSeat)) return
@@ -615,8 +542,6 @@ onBeforeUnmount(() => {
   clearInterval(eligibilityTimer)
   document.removeEventListener('visibilitychange', recheckRestriction)
   clearTimeout(seatSearchTimer)
-  document.removeEventListener('pointerdown', closeTimeMenuOnOutside)
-  document.removeEventListener('keydown', closeTimeMenuOnKey)
 })
 
 onBeforeRouteUpdate(to => {
@@ -630,8 +555,6 @@ watch(() => route.query.zone, zone => {
 
 onMounted(async () => {
   document.addEventListener('visibilitychange', recheckRestriction)
-  document.addEventListener('pointerdown', closeTimeMenuOnOutside)
-  document.addEventListener('keydown', closeTimeMenuOnKey)
   void loadEligibility()
   if (await loadPolicy(true)) await loadRooms()
 })
@@ -644,121 +567,65 @@ onMounted(async () => {
     </header>
     <BookingRestrictionNotice v-if="restricted" class="booking-restriction-notice" :records="activeRestrictions" :checked-at="eligibilityCheckedAt" />
 
-    <section v-if="policy" class="booking-top">
-      <div class="picker-row">
-        <div class="picker-field">
-          <span class="picker-label">图书馆</span>
-          <SSelect :model-value="selectedBuilding" :options="buildingOptions" size="lg" placeholder="请选择图书馆" :disabled="submitting || roomsLoading" @update:model-value="pickBuilding" />
-        </div>
-        <div class="picker-field">
-          <span class="picker-label">楼层</span>
-          <SSelect :model-value="selectedFloor" :options="floorOptions" size="lg" placeholder="请选择楼层" :disabled="submitting || roomsLoading" @update:model-value="pickFloor" />
-        </div>
-        <div class="picker-field">
-          <span class="picker-label">区域</span>
-          <SSelect :model-value="roomId" :options="zoneOptions" size="lg" placeholder="请选择区域" :disabled="submitting || roomsLoading" @update:model-value="pickRoom" />
-        </div>
-        <div class="picker-field">
-          <span class="picker-label">预约日期</span>
-          <SSelect :model-value="date" :options="dateSelectOptions" size="lg" placeholder="请选择日期" :disabled="submitting" @update:model-value="pickDate" />
-        </div>
-      </div>
-    </section>
+    <BookingLocationBar
+      v-if="policy"
+      :selected-building="selectedBuilding"
+      :selected-floor="selectedFloor"
+      :room-id="roomId"
+      :date="date"
+      :building-options="buildingOptions"
+      :floor-options="floorOptions"
+      :zone-options="zoneOptions"
+      :date-select-options="dateSelectOptions"
+      :submitting="submitting"
+      :rooms-loading="roomsLoading"
+      @select-building="pickBuilding"
+      @select-floor="pickFloor"
+      @select-room="pickRoom"
+      @select-date="pickDate"
+    />
 
     <!-- 预约条件、紧凑信息条、座位图 -->
     <div class="split booking-split">
     <!-- 筛选与统计操作区 -->
     <div class="split-left">
-      <section class="card responsive-compact">
-        <div class="card-title-row">
-          <h3>预约条件</h3>
-        </div>
-        <p v-if="policyLoading" role="status">正在加载可约日期…</p>
-        <SBanner v-if="policyError" type="error" :title="policyError"><SButton size="sm" :disabled="submitting || policyLoading" @click="refreshPolicy">重新加载日期</SButton></SBanner>
-        <SBanner v-if="inputError" type="error" :title="inputError" />
-        <p v-if="roomsLoading" role="status">正在加载自习室…</p>
-        <SBanner v-if="roomsError" type="error" :title="roomsError"><SButton size="sm" :disabled="submitting || roomsLoading" @click="loadRooms">重新加载自习室</SButton></SBanner>
-        <div class="filter-group">
-          <div class="filter-row">
-            <label for="booking-start-time">开始时间（08:00—22:00，24小时制）</label>
-            <div ref="timePicker" class="time-picker">
-              <SInput id="booking-start-time" :model-value="searchStart" inputmode="text" maxlength="5" placeholder="9、9:00 或 09:00" :disabled="submitting || !policy" @update:model-value="changeSearchStart" @focus="openTimeMenu = ''" @blur="normalizeSearchStart" />
-              <button ref="timeToggle" class="time-picker__toggle" type="button" :disabled="submitting || !policy" :aria-expanded="openTimeMenu === 'start'" aria-label="展开开始时间选项" aria-controls="booking-start-time-options" @click="toggleTimeMenu">
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-              </button>
-              <div v-if="openTimeMenu === 'start'" id="booking-start-time-options" class="time-picker__menu" role="group" aria-label="开始时间选项">
-                <label class="time-picker__part">小时
-                  <select v-model="pickerHour" @change="applyPickedTime">
-                    <option disabled value="">请选择</option>
-                    <option v-for="hour in hourOptions" :key="hour" :value="hour">{{ hour }}</option>
-                  </select>
-                </label>
-                <label class="time-picker__part">分钟
-                  <select v-model="pickerMinute" :disabled="!pickerHour" @change="applyPickedTime">
-                    <option disabled value="">请选择</option>
-                    <option v-for="minute in pickerMinutes" :key="minute" :value="minute">{{ minute }}</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          </div>
-          <div class="filter-row">
-            <label for="booking-duration">学习时长</label>
-            <div ref="durationPicker" class="time-picker">
-              <SInput
-                id="booking-duration"
-                :model-value="durationInput"
-                inputmode="text"
-                maxlength="5"
-                placeholder="例如 01:30"
-                :disabled="submitting || !policy"
-                @update:model-value="changeDuration"
-                @focus="openTimeMenu = ''"
-                @blur="normalizeDurationInput"
-              />
-              <button
-                ref="durationToggle"
-                class="time-picker__toggle"
-                type="button"
-                :disabled="submitting || !policy"
-                :aria-expanded="openTimeMenu === 'duration'"
-                aria-label="展开学习时长选项"
-                aria-controls="booking-duration-options"
-                @click="toggleDurationMenu"
-              >
-                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-              </button>
-              <div v-if="openTimeMenu === 'duration'" id="booking-duration-options" class="time-picker__menu" role="group" aria-label="学习时长选项">
-                <label class="time-picker__part">小时
-                  <select v-model="durationHour" :disabled="submitting" @change="applyPickedDuration">
-                    <option disabled value="">请选择</option>
-                    <option v-for="hour in durationHourOptions" :key="hour" :value="hour">{{ hour }}</option>
-                  </select>
-                </label>
-                <label class="time-picker__part">分钟
-                  <select v-model="durationMinute" :disabled="!durationHour || submitting" @change="applyPickedDuration">
-                    <option v-if="!durationMinute" disabled value="">请选择</option>
-                    <option v-for="minute in durationMinuteOptions" :key="minute" :value="minute">{{ minute }}</option>
-                  </select>
-                </label>
-              </div>
-            </div>
-          </div>
-          <div class="filter-row">
-            <label>座位偏好（可选）</label>
-            <div class="pref-chips" role="group" aria-label="座位偏好">
-              <button v-for="option in preferenceOptions" :key="option.value" type="button" class="pref-chip" :class="{ active: preferences.includes(option.value) }" :aria-pressed="preferences.includes(option.value)" :disabled="submitting || !policy" @click="togglePreference(option.value)">{{ option.label }}</button>
-              <button v-if="preferences.length" type="button" class="pref-chip pref-chip--clear" :disabled="submitting" @click="preferences = []">不限</button>
-            </div>
-          </div>
-          <SBanner v-if="shortfall" type="warning" :title="shortfall" />
-        </div>
-        <!-- 提交预约固定在卡片底部（与参考图一致） -->
-        <div class="panel-submit">
-          <SButton variant="primary" :disabled="eligibilityLoading || restricted || !policy || policyLoading || !room?.enabled || !selected || !selectedWindow || loading || mapError || queryDirty" :loading="submitting" :aria-describedby="restricted ? 'booking-disabled-reason' : undefined" @click="confirmBooking">提交预约</SButton>
-          <p v-if="restricted" id="booking-disabled-reason" class="booking-disabled-reason">预约暂停期间无法提交。</p>
-        </div>
-      </section>
+      <BookingFilterPanel
+        :policy="policy"
+        :policy-loading="policyLoading"
+        :policy-error="policyError"
+        :input-error="inputError"
+        :rooms-loading="roomsLoading"
+        :rooms-error="roomsError"
+        :submitting="submitting"
+        :search-start="searchStart"
+        :duration-input="durationInput"
+        :preferences="preferences"
+        :preference-options="preferenceOptions"
+        :hour-options="hourOptions"
+        :minute-options="minuteOptions"
+        :duration-hour-options="durationHourOptions"
+        :min-learning-duration="minLearningDuration"
+        :max-learning-duration="maxLearningDuration"
+        :last-duration-hour="lastDurationHour"
+        :shortfall="shortfall"
+        :eligibility-loading="eligibilityLoading"
+        :restricted="restricted"
+        :room="room"
+        :selected="selected"
+        :selected-window="selectedWindow"
+        :loading="loading"
+        :map-error="mapError"
+        :query-dirty="queryDirty"
+        @retry-policy="refreshPolicy"
+        @retry-rooms="loadRooms"
+        @change-start="changeSearchStart"
+        @normalize-start="normalizeStartValue"
+        @change-duration="changeDuration"
+        @normalize-duration="normalizeDurationValue"
+        @toggle-preference="togglePreference"
+        @clear-preferences="preferences = []"
+        @submit="confirmBooking"
+      />
       <SBanner v-if="bookingError && !restricted" type="error" :title="bookingError">
         <RouterLink v-if="checkBookingResult" :to="{ name: 'mine' }">查看我的预约</RouterLink>
       </SBanner>
@@ -830,46 +697,25 @@ onMounted(async () => {
             </table>
           </div>
         </div>
-        <div v-if="presentation === 'map'" class="responsive-scroll" tabindex="0" aria-label="座位平面图，可左右滑动">
-        <div v-loading="loading" class="seat-grid-wrap" @mouseover="onGridOver" @mouseleave="onGridLeave">
-          <div v-if="!room" class="empty-tip muted">请先选择自习室和日期</div>
-          <div v-else :style="frameStyle" class="room-frame">
-            <!-- 顶部：窗或墙 -->
-            <div class="wall wall-top" :class="{ window: windowSides.top }" aria-hidden="true"></div>
-            <!-- 左：窗或墙 -->
-            <div class="wall wall-left" :class="{ window: windowSides.left }" aria-hidden="true"></div>
-            <!-- 座位网格 -->
-            <div :style="gridStyle" class="seat-grid">
-              <button
-                v-for="s in seats"
-                :key="s.id"
-                :class="seatClass(s)"
-                :data-id="s.id"
-                type="button"
-                :style="{ gridRow: s.row_no, gridColumn: s.col_no }"
-                :aria-label="seatTip(s)"
-                :aria-pressed="selected?.id === s.id"
-                 :aria-disabled="eligibilityLoading || restricted || !room?.enabled || !hasWindows(s) || s.status !== 'available' || loading || submitting || queryDirty"
-                 :disabled="eligibilityLoading || restricted || !room?.enabled || !hasWindows(s) || s.status !== 'available' || loading || submitting || queryDirty"
-                @click="onSeatClick(s)"
-              >
-                <SeatPlanDesk :computer="s.zone === 'computer'" :power="s.has_power" />
-                <span class="seat-no">{{ s.seat_no }}<span v-if="!queryDirty && rankedResults[0]?.seat_id === s.id"> · 首选</span></span><span v-if="!queryDirty && s.matching_windows?.length && isPreferredSeat(s)" class="seat-preference">偏好</span>
-              </button>
-            </div>
-            <!-- 右：窗或墙 -->
-            <div class="wall wall-right" :class="{ window: windowSides.right }" aria-hidden="true"></div>
-            <!-- 底部：窗或墙（有门时底部为墙） -->
-            <div class="wall wall-bottom" :class="{ window: windowSides.bottom }">
-              <template v-if="!windowSides.bottom">
-                <span class="wall-seg" aria-hidden="true"></span>
-                <span class="door" aria-hidden="true"></span>
-                <span class="wall-seg" aria-hidden="true"></span>
-              </template>
-            </div>
-          </div>
-        </div>
-        </div>
+        <BookingSeatGrid
+          v-if="presentation === 'map'"
+          :loading="loading"
+          :room="room"
+          :seats="seats"
+          :selected="selected"
+          :ranked-results="rankedResults"
+          :query-dirty="queryDirty"
+          :frame-style="frameStyle"
+          :grid-style="gridStyle"
+          :window-sides="windowSides"
+          :seat-class="seatClass"
+          :seat-tip="seatTip"
+          :seat-disabled="seatDisabled"
+          :is-preferred-seat="isPreferredSeat"
+          @grid-over="onGridOver"
+          @grid-leave="onGridLeave"
+          @seat-click="onSeatClick"
+        />
       </section>
 
     </div>
@@ -898,233 +744,22 @@ onMounted(async () => {
 
 <style scoped>
 .booking-restriction-notice { margin-bottom: 16px; }
-.booking-disabled-reason { margin: 5px 0 0; font-size: var(--fs-caption); color: var(--text-2); }
 /* 背景层是 z-index:0 的定位元素，正文块同样进入定位层以绘制在其上 */
 .view-heading,
-.booking-top,
 .booking-split {
   position: relative;
 }
-/* 左列：浅色磨砂卡片（含提交预约），约 80% 白色 + 模糊，深色文字 */
-.booking-split .split-left .card.responsive-compact {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  border-color: rgba(255, 255, 255, .55);
-  background: rgba(255, 255, 255, .72);
-  backdrop-filter: blur(18px);
-  color: #2c3833;
-}
-.booking-split .split-left .card.responsive-compact .card-title-row h3 { color: #1e2a26; }
-/* 座位偏好标签：字体样式与「学习时长（分钟）」一致（同字号/字重/颜色/字距） */
-.booking-split .split-left .card.responsive-compact .filter-row > label {
-  font-size: inherit;
-  font-weight: inherit;
-  letter-spacing: inherit;
-  color: inherit;
-}
-.booking-split .split-left .card.responsive-compact .filter-row { color: #3a4642; }
-.booking-split .split-left .card.responsive-compact p[role='status'] { color: #5c6862; }
-.booking-split .split-left .card.responsive-compact .card-title-row { margin-bottom: 4px; }
-/* 恢复「预约条件」标题：全局 workspace.css 会隐藏左列首卡的标题行 */
-.booking-split .split-left > .card:first-child .card-title-row { display: flex; }
-/* 提交预约固定在卡片底部 */
-.booking-split .split-left .panel-submit { margin-top: auto; padding-top: 32px; }
-.booking-split .split-left .panel-submit :deep(.s-btn) { width: 100%; }
-.booking-split{grid-template-columns:360px minmax(0,1fr);align-items:stretch}
-.booking-split .filter-group{display:grid;grid-template-columns:1fr;gap:14px}
-.booking-split .split-left{display:flex;flex-direction:column;gap:14px;min-width:0}
-.time-range{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px;align-items:end}
-.time-range label{display:grid;gap:6px;font-size:var(--fs-caption)}
-.time-sep{padding-bottom:10px;color:var(--text-3);font-size:var(--fs-body-sm)}
-.time-duration{margin:0;color:var(--text-2);font-size:var(--fs-body-sm)}
-.time-picker{position:relative;display:flex;align-items:center;gap:8px;width:100%}
-.time-picker :deep(.s-input){flex:1;min-width:0}
-.time-picker__toggle{display:grid;place-items:center;flex:0 0 38px;width:38px;height:34px;padding:0;border:0;border-radius:var(--r-md);background:transparent;color:#4f5b55;cursor:pointer;transition:background var(--dur-1) var(--ease),border-color var(--dur-1) var(--ease),color var(--dur-1) var(--ease)}
-.time-picker__toggle:hover:not(:disabled){background:var(--primary-faint);border-color:var(--primary);color:var(--primary)}
-.time-picker__toggle:disabled{opacity:.55;cursor:not-allowed}
-.time-picker__toggle svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.time-picker__menu {
-  position: absolute;
-  z-index: var(--z-popover);
-  inset: calc(100% + 6px) 0 auto;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  background: var(--surface);
-  box-shadow: var(--shadow-2);
-}
-.time-picker__part { display: grid; gap: 5px; min-width: 0; color: var(--text-2); }
-.time-picker__part select {
-  width: 100%;
-  min-height: 36px;
-  padding-inline: 8px;
-  border: 1px solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  color: var(--text-1);
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-}
-.time-picker__part select:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.time-picker__part select:disabled { opacity: .55; }
-.more-filters{border-top:1px solid var(--hairline);padding-top:10px;display:grid;gap:10px}
-.more-filters summary{cursor:pointer;color:var(--text-3);font-size:var(--fs-caption);list-style:none}
-.more-filters summary::-webkit-details-marker{display:none}
-.more-filters summary::before{content:'＋ ';color:var(--primary)}
-.more-filters[open] summary::before{content:'－ '}
-.pref-chips{display:flex;gap:8px;flex-wrap:wrap}
-.pref-chip{padding:7px 16px;border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--text-2);font:inherit;font-size:var(--fs-body-sm);cursor:pointer;transition:border-color var(--dur-1) var(--ease),background var(--dur-1) var(--ease),color var(--dur-1) var(--ease)}
-.pref-chip:hover:not(:disabled){border-color:var(--border-strong)}
-.pref-chip.active{border-color:var(--amber-strong);background:var(--amber-weak, var(--primary-faint));color:var(--amber-strong);font-weight:600}
-.pref-chip:disabled{opacity:.55;cursor:not-allowed}
-.pref-chip--clear{border-style:dashed;color:var(--text-3)}
-.seat-free.seat-preferred{box-shadow:inset 0 0 0 2px var(--amber-strong),0 2px 3px #0000000a}
+.booking-split { grid-template-columns: 360px minmax(0, 1fr); align-items: stretch; }
+.booking-split .split-left { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+@media (max-width: 1100px) { .booking-split { grid-template-columns: minmax(0, 1fr); } }
+.shortfall-warning { color: var(--amber-strong); }
+.availability-table { min-width: 680px; }
+.earliest-row { background: var(--primary-weak); }
+.chosen-row { outline: 1px solid var(--primary); }
 .room-brief { color: var(--text-3); font-size: var(--fs-caption); overflow-wrap: anywhere; }
-@media(max-width:1100px){.booking-split{grid-template-columns:minmax(0,1fr)}}
-/* 顶部功能行：白磨砂卡（与左侧「预约条件」一致） */
-.booking-top{display:block;margin-bottom:20px;padding:18px 20px 20px;border:1px solid rgba(255,255,255,.55);border-radius:var(--r-xl);background:rgba(255,255,255,.72);backdrop-filter:blur(18px)}
-.picker-row{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,.7fr) minmax(0,.7fr) minmax(0,1.2fr);gap:14px;align-items:end}
-.picker-field{display:grid;gap:6px;min-width:0}
-.picker-label{font-size:var(--fs-caption);color:#3a4642}
-@media(max-width:1000px){.picker-row{grid-template-columns:1fr 1fr}}
-@media(max-width:640px){.picker-row{grid-template-columns:1fr}}
-.shortfall-warning{color:var(--amber-strong)}.availability-table{min-width:680px}.earliest-row{background:var(--primary-weak)}.chosen-row{outline:1px solid var(--primary)}.seat-preference{font-size:11px;color:var(--text-2)}
-.resource-summary { font-size:var(--fs-caption); color:var(--text-3); line-height:1.7; overflow-wrap:anywhere; margin-bottom:12px; }
 .seat-card .seat-heading { width: 100%; display: flex; align-items: center; gap: 10px 16px; flex-wrap: wrap; }
 .seat-space { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .seat-room-heading { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
-/* 自习室选择器 + 示意卡片：与标题相邻、整体靠左 */
-.seat-head-tools {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-  min-width: 0;
-  margin-inline-end: auto; /* 把右侧空间推给 3D 按钮，本组自身靠左 */
-}
-/* 示意卡片：单行概要 */
-.room-chip {
-  min-width: 0;
-  max-width: min(360px, 46vw);
-  padding: 5px 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--hairline);
-  border-radius: 999px;
-  box-shadow: inset 0 1px 0 #ffffff0a;
-}
-.room-chip__meta {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--fs-caption);
-  color: var(--text-4);
-  line-height: 1.5;
-}
-.room-select { flex: 0 0 150px; width: 150px; }
-@media (max-width: 720px) {
-  .seat-head-tools { margin-inline-end: 0; }
-  .room-chip { flex: 1 1 auto; max-width: 100%; }
-  .room-select { flex: 0 0 150px; }
-}
-
-
-/* 时段选择并排 */
-.time-pair {
-  display: grid;
-  grid-template-columns: 1fr 20px 1fr;
-  gap: 6px;
-  align-items: center;
-}
-.time-pair .arrow {
-  text-align: center;
-  color: var(--text-4);
-}
-
-.booking-summary {
-  display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(320px, 1.15fr) max-content;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 18px;
-}
-.booking-counts { min-width: 0; }
-.booking-counts .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
-.booking-counts .kpi { padding: 6px 10px; }
-.booking-counts .kpi-num { font-size: 24px; }
-.booking-counts .kpi-label { font-size: 12px; white-space: nowrap; }
-.booking-legends { display: grid; gap: 12px; min-width: 0; padding-inline: 16px; border-inline: 1px solid var(--border); }
-.booking-legends .legend { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0; border: 0; margin: 0; }
-.booking-legends .legend-item { gap: 5px; white-space: nowrap; font-size: 12px; }
-.booking-actions { display: flex; flex-direction: column; align-items: stretch; justify-content: center; align-self: stretch; gap: 8px; margin: 0; padding: 0; }
-.booking-actions :deep(.s-btn) { margin: 0; }
-@media (max-width: 1024px) {
-  .booking-summary { grid-template-columns: minmax(0, 1fr); gap: 14px; }
-  .booking-legends { width: 100%; padding: 14px 0; border-inline: 0; border-block: 1px solid var(--border); }
-  .booking-actions { width: 100%; flex-direction: row; align-items: center; }
-  .booking-actions :deep(.s-btn) { flex: 1; min-width: 0; }
-}
-@media (max-width: 420px) {
-  .booking-counts .kpi { padding-inline: 4px; }
-  .booking-counts .kpi-num { font-size: 22px; }
-  .booking-counts .kpi-label, .booking-legends .legend-item { font-size: 11px; }
-  .booking-legends .legend { gap: 6px; }
-  .booking-legends .dot { width: 11px; height: 11px; flex-shrink: 0; }
-}
-
-
-.legend {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px 12px;
-  padding-top: 12px;
-  border-top: 1px solid var(--hairline);
-}
-.legend-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: var(--fs-caption);
-  color: var(--text-3);
-}
-.dot {
-  width: 15px;
-  height: 15px;
-  border-radius: 5px;
-  display: inline-block;
-  border: 1px solid transparent;
-}
-.dot-free     { background: var(--seat-free-bg); border-color: var(--seat-free-border); }
-.dot-selected { background: var(--primary); }
-.dot-occupied { background: var(--seat-occupied-bg); border-color: var(--seat-occupied-border); }
-.dot-disabled { background: var(--surface-3); border-color: var(--border); }
-
-/* 桌型 / 窗户 图例 */
-.type-ico {
-  width: 16px;
-  height: 16px;
-  display: inline-grid;
-  place-items: center;
-  color: var(--text-3);
-  flex: 0 0 auto;
-}
-.type-ico--window {
-  background:
-    linear-gradient(180deg, var(--window-glass-hi), transparent 60%),
-    repeating-linear-gradient(90deg, var(--window-frame) 0 2px, var(--window-glass) 2px 8px);
-  border: 1px solid var(--window-frame);
-  border-radius: 3px;
-}
-.legend--status {
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--hairline);
-}
-
 /* 座位图 */
 .seat-card {
   min-height: 0;
@@ -1139,193 +774,6 @@ onMounted(async () => {
 .seat-card p[role='status'] { color: #5c6862; }
 .booking-split > .split-right { align-self: start; }
 .booking-split > .split-right > .seat-card:first-child { flex: 0 0 auto; }
-.seat-grid-wrap {
-  margin-top: 8px;
-  padding: 12px;
-  background: var(--surface-2);
-  border: 1px solid var(--hairline);
-  border-radius: var(--r-lg);
-  min-height: 0;
-  display: grid;
-  place-items: start stretch;
-}
-.empty-tip {
-  padding: 60px 0;
-  font-size: var(--fs-body);
-}
-/* 房间框架：墙 + 窗 + 门 包裹座位区 */
-.room-frame {
-  width: 100%;
-  display: grid;
-  grid-template-columns: 18px minmax(0, 1fr) 18px;
-  grid-template-rows: 18px auto 18px;
-  border-radius: var(--r-lg);
-  overflow: hidden;
-}
-.wall { background: linear-gradient(135deg, #ffffff12, #00000010), var(--wall-solid); box-shadow: inset 0 1px 0 #ffffff12, inset 0 -2px 3px #0002; }
-.wall-top { grid-column: 1 / -1; grid-row: 1; }
-.wall-left { grid-column: 1; grid-row: 2; }
-.wall-right { grid-column: 3; grid-row: 2; }
-.wall-bottom {
-  grid-column: 1 / -1;
-  grid-row: 3;
-  display: flex;
-  align-items: stretch;
-}
-.wall-seg { flex: 1 1 auto; }
-
-/* 窗户：水平墙（顶/底）竖窗棂，竖直墙（左/右）横窗棂 */
-.wall-top.window,
-.wall-bottom.window {
-  background:
-    linear-gradient(180deg, var(--window-glass-hi), transparent 60%),
-    repeating-linear-gradient(90deg, var(--window-frame) 0 3px, var(--window-glass) 3px 22px);
-}
-.wall-left.window,
-.wall-right.window {
-  background:
-    linear-gradient(90deg, var(--window-glass-hi), transparent 60%),
-    repeating-linear-gradient(180deg, var(--window-frame) 0 3px, var(--window-glass) 3px 22px);
-}
-.wall.window { box-shadow: inset 0 0 0 1px var(--window-frame), inset 3px 0 8px #d0f3ff22, 0 0 12px #95d5ff15; }
-
-/* 门：底墙中间开口 */
-.door {
-  flex: 0 0 46px;
-  position: relative;
-  background: var(--door);
-  border: 2px solid var(--door-frame);
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-}
-.door::after {
-  content: '';
-  position: absolute;
-  right: 7px;
-  top: 6px;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--door-frame);
-}
-
-/* 座位区 */
-.seat-grid {
-  grid-column: 2;
-  grid-row: 2;
-  min-width: 0;
-  display: grid;
-  padding: 12px;
-  background: linear-gradient(125deg, #d5e6ef0c, transparent 65%), repeating-linear-gradient(0deg, transparent 0 43px, #87999d12 43px 44px), repeating-linear-gradient(90deg, transparent 0 87px, #87999d12 87px 88px), var(--room-floor);
-  box-shadow: inset 0 2px 8px #00000012;
-}
-.seat {
-  min-height: 62px;
-  min-width: 0;
-  padding: 6px 3px;
-  appearance: none;
-  font-family: inherit;
-  border-radius: var(--r-md);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: .02em;
-  cursor: pointer;
-  position: relative;
-  transition: transform var(--dur-1) var(--ease), box-shadow var(--dur-1) var(--ease),
-    background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
-  user-select: none;
-  border: 1px solid transparent;
-}
-.seat:hover {
-  transform: translateY(-1px);
-}
-.seat:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; z-index: 1; }
-.seat[aria-disabled='true']:hover { transform: none; }
-.seat-no {
-  font-size: 10px;
-  font-weight: 700;
-  line-height: 1;
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  opacity: 1;
-}
-.seat-no::before { content: ''; width: 5px; height: 5px; border-radius: 50%; background: currentColor; box-shadow: 0 0 5px currentColor; }
-/* 靠窗座位：桌面靠窗一侧淡蓝窗条（方向随数据） */
-.seat-near-window-right::after,
-.seat-near-window-left::after {
-  content: '';
-  position: absolute;
-  top: 7px;
-  bottom: 7px;
-  width: 3px;
-  border-radius: 2px;
-  background: var(--window-frame);
-}
-.seat-near-window-right::after { right: 3px; }
-.seat-near-window-left::after { left: 3px; }
-.seat-near-window-top::after,
-.seat-near-window-bottom::after {
-  content: '';
-  position: absolute;
-  left: 7px;
-  right: 7px;
-  height: 3px;
-  border-radius: 2px;
-  background: var(--window-frame);
-}
-.seat-near-window-top::after { top: 3px; }
-.seat-near-window-bottom::after { bottom: 3px; }
-.seat-free {
-  background: linear-gradient(145deg, #ffffff09, transparent), color-mix(in srgb, var(--seat-free-bg) 55%, transparent);
-  color: var(--seat-free-color);
-  border-color: var(--seat-free-border);
-  box-shadow: inset 0 1px 0 #ffffff0c, 0 2px 3px #0000000a;
-}
-.seat-free:hover {
-  background: var(--seat-free-hover-bg);
-  border-color: var(--seat-free-hover-border);
-}
-.seat-selected {
-  background: linear-gradient(135deg, #ffffff22, transparent), var(--primary);
-  color: #fff;
-  border-color: var(--primary-active);
-  box-shadow: 0 0 0 3px var(--primary-ring), 0 4px 12px rgba(59, 102, 218, .32);
-}
-.seat-occupied {
-  background: var(--seat-occupied-bg);
-  color: var(--seat-occupied-color);
-  border-color: var(--seat-occupied-border);
-  cursor: not-allowed;
-}
-.seat-disabled {
-  background:
-    repeating-linear-gradient(135deg, var(--surface-3) 0 5px, var(--seat-disabled-stripe) 5px 9px);
-  color: var(--text-4);
-  border-color: var(--border);
-  cursor: not-allowed;
-  text-decoration: line-through;
-  text-decoration-color: var(--text-4);
-}
-.seat.seat-filtered-out,
-.seat:disabled.seat-filtered-out {
-  background: color-mix(in srgb, var(--surface-3) 82%, var(--text-4) 18%);
-  color: var(--text-4);
-  border-color: var(--border);
-  filter: grayscale(1);
-  opacity: .68;
-  cursor: not-allowed;
-  box-shadow: none;
-  text-decoration: none;
-}
-.seat.seat-filtered-out :deep(.plan-desk) { filter: grayscale(1) saturate(.15); opacity: .55; }
-.seat-disabled :deep(.plan-desk), .seat-occupied :deep(.plan-desk) { filter: saturate(.4) brightness(.85); }
-@media (prefers-reduced-motion: reduce) { .seat { transition: none; }.seat:hover { transform: none; } }
-
 /* 座位悬浮提示 */
 .seat-hover-tip {
   position: fixed;
@@ -1340,7 +788,6 @@ onMounted(async () => {
   white-space: nowrap;
   box-shadow: var(--shadow-2);
 }
-
 .seat-hover-tip::after {
   content: '';
   position: absolute;
@@ -1351,11 +798,7 @@ onMounted(async () => {
   transform: translateX(-50%) rotate(45deg);
   background: var(--seat-tip-bg);
 }
-
 @media (max-width: 720px) {
-  .seat-grid-wrap { padding: 10px; min-width: max-content; }
-  .seat-grid { padding: 8px; }
-  .seat { border-radius: var(--r-sm); font-size: 10px; }
   .seat-card { overflow: hidden; }
 }
 </style>

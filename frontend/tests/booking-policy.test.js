@@ -99,7 +99,12 @@ test('read-only availability browsing lists only open seats with windows', () =>
 })
 
 test('BookingView uses fixed start + duration + optional preference and no strategy selector', async () => {
-  const source = await readFile(new URL('../src/views/BookingView.vue', import.meta.url), 'utf8')
+  const source = (await Promise.all([
+    '../src/views/BookingView.vue',
+    '../src/components/BookingLocationBar.vue',
+    '../src/components/BookingFilterPanel.vue',
+    '../src/components/BookingSeatGrid.vue'
+  ].map(file => readFile(new URL(file, import.meta.url), 'utf8')))).join(' ')
   assert.match(source, /座位偏好（可选）/)
   assert.match(source, /靠窗/)
   assert.match(source, /插座/)
