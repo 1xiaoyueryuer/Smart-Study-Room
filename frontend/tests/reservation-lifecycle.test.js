@@ -41,6 +41,12 @@ test('reservation buttons use only server allowed_actions, never infer cancel or
   assert.equal(page.actionsOf({status:'pending'}).length,0)
   assert.equal(page.actionsOf(waiting(['not_implemented'])).length,0)
 })
+test('usage review entry is grouped with table row actions', async () => {
+  const source = await readFile(new URL('../src/views/MyReservationsView.vue', import.meta.url), 'utf8')
+  const actions = source.slice(source.indexOf('<td class="actions-cell">'), source.indexOf('</td>', source.indexOf('<td class="actions-cell">')))
+  assert.match(actions, /showReviewEntry\(row\)[^>]*>评价这次使用/)
+  assert.match(actions, /requestOccupationHelp\(row\)[^>]*>座位被占求助/)
+})
 test('the review entry appears after actual use ends, including automatic completion', async () => {
   const page = await mine()
   const usage = { checkin_at: '09:00', ended_at: '09:30', settled_at: '09:30' }

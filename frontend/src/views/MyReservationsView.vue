@@ -188,11 +188,11 @@ onMounted(async()=>{await refreshAll();const target=reviewReservationParam(route
                   <td class="usage-cell">
                     <UsageRecordSummary :record="row.usage_record" />
                     <div v-if="row.legacy_status === 'temp_leave' && row.leave_at" class="termination-detail">暂离时间：{{ formatCampusDateTime(row.leave_at) }}</div>
-                    <SButton v-if="showReviewEntry(row)" class="usage-review-button" size="sm" variant="soft" :disabled="loading || !!error || busyId !== null" @click="reviewEditor?.open(row.id)">评价这次使用</SButton>
                   </td>
                   <td class="actions-cell">
                     <span class="row-actions">
                       <SButton v-for="a in actionsOf(row)" :key="a.key" size="sm" :variant="actionVariant[a.type]" :disabled="loading || !!error || busyId !== null" :loading="busyId === row.id" @click="doAction(row, a.key)">{{ a.label }}</SButton>
+                      <SButton v-if="showReviewEntry(row)" size="sm" variant="soft" :disabled="loading || !!error || busyId !== null" @click="reviewEditor?.open(row.id)">评价这次使用</SButton>
                       <SButton size="sm" variant="soft" :disabled="loading || !!error || busyId !== null" @click="requestOccupationHelp(row)">座位被占求助</SButton>
                     </span>
                   </td>
@@ -256,7 +256,6 @@ onMounted(async()=>{await refreshAll();const target=reviewReservationParam(route
 .room-name { color: var(--text-1); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .seat-line { color: var(--text-3); font-size: 12px; margin-top: 3px; }
 .status-cell, .usage-cell { min-width: 0; }
-.usage-review-button { margin-top: 8px; }
 .status-cell .termination-detail { max-width: none; }
 .actions-cell .row-actions { display: flex; flex-wrap: wrap; gap: 6px; white-space: normal; }
 .actions-cell :deep(.s-btn) { font-size: 11px; }
