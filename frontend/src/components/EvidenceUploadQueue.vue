@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { ref } from 'vue'
 import SButton from './ui/SButton.vue'
 import SDialog from './ui/SDialog.vue'
+import { useEvidenceThumbnails } from '../composables/useEvidenceThumbnails.js'
 
 const props = defineProps({
   items: { type: Array, required: true },
@@ -13,56 +14,12 @@ const props = defineProps({
 })
 const emit = defineEmits(['select', 'retry', 'remove'])
 const input = ref(null)
-const replacement = shallowRef(null)
-const previewKey = ref(null)
-const thumbnails = shallowRef(new Map())
-const previewIndex = computed(() => props.items.findIndex(item => item.key === previewKey.value))
-const previewUrl = computed(() => thumbnails.value.get(previewKey.value)?.url)
-const statuses = {
-  queued: '上传中',
-  uploading: '上传中',
-  uploaded: '已上传',
-  error: '上传失败',
-  expired: '已失效'
-}
-
-watch(() => props.items.map(({ key, file, validated }) => ({ key, file, validated })), entries => {
-  const previous = thumbnails.value
-  const next = new Map()
-  for (const { key, file, validated } of entries) {
-    if (!validated || typeof Blob === 'undefined' || !(file instanceof Blob)) continue
-    const existing = previous.get(key)
-    next.set(key, existing?.file === file ? existing : { file, url: URL.createObjectURL(file) })
-  }
-  for (const [key, image] of previous) {
-    if (next.get(key) !== image) URL.revokeObjectURL(image.url)
-  }
-  thumbnails.value = next
-  if (!next.has(previewKey.value)) previewKey.value = null
-}, { immediate: true })
-
-onBeforeUnmount(() => {
-  for (const image of thumbnails.value.values()) URL.revokeObjectURL(image.url)
+const {
+  previewKey,thumbnails,previewIndex,previewUrl,statuses,
+  openPicker,select,replaceOrRetry
+}=useEvidenceThumbnails({
+  props,emit,getInput:()=>input.value,urlApi:URL,blobClass:Blob
 })
-
-function openPicker(item = null) {
-  replacement.value = item
-  input.value.multiple = !item
-  input.value.click()
-}
-
-function select(event) {
-  emit('select', event, replacement.value)
-  replacement.value = null
-}
-
-function replaceOrRetry(item) {
-  if (item.phase === 'expired' || (item.phase === 'error' && item.validated && !item.error)) {
-    emit('retry', item)
-    return
-  }
-  openPicker(item)
-}
 </script>
 
 <template>
