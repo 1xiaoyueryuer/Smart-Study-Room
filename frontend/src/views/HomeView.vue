@@ -14,10 +14,24 @@ import HomeHero from '../components/HomeHero.vue'
 import HomeZoneSection from '../components/HomeZoneSection.vue'
 import HomeLearningBoard from '../components/HomeLearningBoard.vue'
 import HomeCancelNotice from '../components/HomeCancelNotice.vue'
+import { useHomeReservations } from '../composables/useHomeReservations.js'
 
 const router = useRouter()
 const auth = useAuthStore()
 const notifStore = useNotificationStore()
+const {
+  reservations,
+  reservationsLoading,
+  reservationsError,
+  activeReservations,
+  pendingCount,
+  checkedInCount,
+  completedCount,
+  totalCount,
+  cancellations,
+  loadReservations,
+  loadCancellations
+} = useHomeReservations({ auth, listMyReservations, listNotifications })
 
 const statsOverview = ref(null)
 const statsError = ref('')
@@ -33,44 +47,8 @@ const complaintTodoCount = computed(() => statsOverview.value?.current.complaint
 const currentUsageText = computed(() => statsOverview.value ? ratioText(statsOverview.value.current.usage_ratio) : '尚未读取')
 const statsSnapshotText = computed(() => statsOverview.value ? formatCampusDateTime(statsOverview.value.snapshot_at) : '')
 
-// 本人最近一条有效预约：报告只要求本人记录，不做学习时长/排名等个人统计。
-const reservations = ref([])
-const reservationsLoading = ref(false)
-const reservationsError = ref('')
-const activeReservations = computed(() => reservations.value.filter(row => ['pending','checked_in'].includes(row.status)))
-
-// 学生个人概览指标
-const pendingCount = computed(() => reservations.value.filter(row => row.status === 'pending').length)
-const checkedInCount = computed(() => reservations.value.filter(row => row.status === 'checked_in').length)
-const completedCount = computed(() => reservations.value.filter(row => row.status === 'completed').length)
-const totalCount = computed(() => reservations.value.length)
-
-// 管理取消登录提示卡：只展示服务端真实通知，不伪造确认状态。
-const cancellations = ref([])
-async function loadCancellations() {
-  if (!auth.isOrdinary) return
-  try {
-    const response = await listNotifications({ page: 1, page_size: 3, type: 'management_cancelled' })
-    cancellations.value = (response.data?.items || []).filter(item => item.type === 'management_cancelled')
-  } catch { cancellations.value = [] }
-}
-
 function refreshUnread() {
   notifStore.refresh()
-}
-
-async function loadReservations() {
-  if (!auth.isOrdinary) return
-  reservationsLoading.value = true
-  reservationsError.value = ''
-  try {
-    const response = await listMyReservations({ page: 1, page_size: 20 })
-    reservations.value = response.data?.items || []
-  } catch (error) {
-    reservationsError.value = error.message
-  } finally {
-    reservationsLoading.value = false
-  }
 }
 
 const statsRefresh = createStatsRefresh({onVisibility:visible=>{statsVisible.value=visible},resources:{overview:{
@@ -120,7 +98,6 @@ const shortcuts = computed(() => auth.isAdmin
       { title: '消息中心', desc: unread.value > 0 ? `${unread.value} 条未读` : '预约与反馈通知', icon: 'notification', to: '/notifications' }
     ])
 
-// 自习室种类卡片：四个分区（与设计稿一致），入口统一去预约页。
 // 自习室种类卡片：四个分区（与设计稿一致），入口统一去预约页。
 const zones = [
   { key: 'A', name: 'A区', img: '/images/zone-a.jpg' },
