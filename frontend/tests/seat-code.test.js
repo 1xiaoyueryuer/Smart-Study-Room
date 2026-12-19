@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import * as checkinFlow from '../src/composables/useCheckinFlow.js'
+import * as seatCodePanelLogic from '../src/composables/useSeatCodePanel.js'
 import { inflateSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -95,7 +96,7 @@ test('camera permission errors persist and explicit retry can start camera',asyn
 async function moduleFrom(source,mocks,extra={}) {
   const context=vm.createContext(extra)
   const m=new vm.SourceTextModule(source,{context})
-  await m.link(specifier=>{const values=mocks[specifier]||(specifier.endsWith('/useCheckinFlow.js')?checkinFlow:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})})
+  await m.link(specifier=>{const values=mocks[specifier]||(specifier.endsWith('/useCheckinFlow.js')?checkinFlow:specifier.endsWith('/useSeatCodePanel.js')?seatCodePanelLogic:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})})
   await m.evaluate();return m.namespace
 }
 async function view(file,mocks,exports,extra={}) {const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0];return moduleFrom(source+`\nexport {${exports}}`,mocks,extra)}
