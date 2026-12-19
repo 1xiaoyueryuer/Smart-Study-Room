@@ -3,13 +3,12 @@ import { h, ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { onBeforeRouteUpdate, useRoute } from 'vue-router'
 import SeatExplorer from '../components/seat3d/SeatExplorer.vue'
 import BookingConfirmationSummary from '../components/BookingConfirmationSummary.vue'
-import { seatType, zoneName, getWindowSides, seatPreferenceCount, matchesSeatPreferences } from '../components/seat3d/seatPresentation'
 import { message, confirmDialog } from '../components/ui/feedback'
 import { getRooms } from '../api/room'
 import { createReservation, getBookingPolicy } from '../api/reservation'
 import { getAvailability } from '../api/availability'
 import { getBookingEligibility } from '../api/restriction'
-import { windowKey, validateWindowSlot, shortfallText, buildBrowseWindowRows } from '../composables/availabilitySelection.js'
+import { validateWindowSlot } from '../composables/availabilitySelection.js'
 import { bookingRestrictionDetails, validEligibility } from '../composables/restrictionForm.js'
 import BookingRestrictionNotice from '../components/BookingRestrictionNotice.vue'
 import BookingLocationBar from '../components/BookingLocationBar.vue'
@@ -18,6 +17,7 @@ import BookingSeatCard from '../components/BookingSeatCard.vue'
 import { useBookingEligibility } from '../composables/useBookingEligibility.js'
 import { useBookingSeatQuery } from '../composables/useBookingSeatQuery.js'
 import { useBookingLocation } from '../composables/useBookingLocation.js'
+import { useBookingSeatPresentation } from '../composables/useBookingSeatPresentation.js'
 import SButton from '../components/ui/SButton.vue'
 import SDialog from '../components/ui/SDialog.vue'
 import RoomReviewsView from './RoomReviewsView.vue'
@@ -53,22 +53,6 @@ const {
   pickFloor, setRoom, pickRoom, pickDate, loadRooms, isRoomsLoaded,
   dispose: disposeLocation
 } = locationState
-// 座位偏好是时间与时长满足后的次级排序条件，不隐藏任何可约座位。
-const preferences = ref([])
-const preferenceOptions = [{value:'window',label:'靠窗'},{value:'power',label:'插座'}]
-function togglePreference(value) {
-  if (submitting.value) return
-  preferences.value = preferences.value.includes(value) ? preferences.value.filter(item => item !== value) : [...preferences.value, value]
-}
-function isPreferredSeat(seat) { return matchesSeatPreferences(seat, preferences.value) }
-const seatById = computed(() => new Map(seats.value.map(seat => [seat.id, seat])))
-const browseWindows = computed(() => buildBrowseWindowRows(seats.value, room.value?.enabled))
-const readOnlyBrowse = computed(() => restricted.value || queryDirty.value || !filterApplied.value)
-const rankedResults = computed(() => {
-  if (!preferences.value.length) return results.value
-  return [...results.value].sort((left, right) => seatPreferenceCount(seatById.value.get(right.seat_id), preferences.value) - seatPreferenceCount(seatById.value.get(left.seat_id), preferences.value))
-})
-const shortfall = computed(() => shortfallText(availability.value?.learning_minutes, start.value, end.value))
 const timePart = value => String(value).padStart(2, '0')
 const openingHour = 8, lastStartHour = 22
 const hourOptions = Array.from({ length: lastStartHour - openingHour + 1 }, (_, index) => timePart(index + openingHour))
@@ -121,6 +105,15 @@ const {
   currentQueryMatches, chooseWindow, loadInitialLayout, loadAvailability,
   dispose: disposeSeatQuery
 } = seatQueryState
+const {
+  preferences, preferenceOptions, togglePreference, clearPreferences, isPreferredSeat,
+  seatById, browseWindows, readOnlyBrowse, rankedResults, shortfall,
+  gridStyle, frameStyle, windowSides, seatClass, seatTip, seatDisabled,
+  onGridOver, onGridLeave
+} = useBookingSeatPresentation({
+  room, seats, results, availability, selected, start, end, restricted,
+  queryDirty, filterApplied, submitting, eligibilityLoading, loading, hasWindows, hoverTip
+})
 function normalizeStartValue(value) { searchStart.value = value }
 function normalizeDurationValue(value) { durationInput.value = value }
 async function loadPolicy(initialize = false) {
@@ -176,71 +169,6 @@ function open3D() {
   show3D.value = true
 }
 
-// 行列网格（座位区）
-const gridStyle = computed(() => ({
-  gridTemplateColumns: `repeat(${room.value?.seat_cols || 8}, minmax(76px, 1fr))`,
-  gap: '10px'
-}))
-
-// 房间框架（墙/窗包裹座位区），最小宽度保证小容器可横向滚动
-const frameStyle = computed(() => {
-  const cols = room.value?.seat_cols || 8
-  const contentMin = cols * 76 + (cols - 1) * 10 + 24 + 36
-  return { minWidth: `${Math.max(480, contentMin)}px` }
-})
-
-// 靠窗方位：某条边只有当其全部座位连续靠窗时才判定为窗（避免角落座位误判两条边）
-const windowSides = computed(() => getWindowSides(room.value, seats.value))
-
-// 靠窗座位旁的窗条方向：仅在该侧边确认为窗时渲染
-function nearWindowSide(s) {
-  const sides = windowSides.value
-  const rows = room.value?.seat_rows || 0
-  const cols = room.value?.seat_cols || 0
-  if (sides.right && s.col_no === cols) return 'seat-near-window-right'
-  if (sides.left && s.col_no === 1) return 'seat-near-window-left'
-  if (sides.top && s.row_no === 1) return 'seat-near-window-top'
-  if (sides.bottom && s.row_no === rows) return 'seat-near-window-bottom'
-  return ''
-}
-
-function seatClass(s) {
-  let cls
-  if (!room.value?.enabled || s.status !== 'available') cls = 'seat seat-disabled'
-  else if (!hasWindows(s)) cls = 'seat seat-filtered-out'
-  else if (selected.value?.id === s.id) cls = 'seat seat-selected'
-  else cls = 'seat seat-free'
-  if (!queryDirty.value && isPreferredSeat(s) && s.status === 'available' && hasWindows(s)) cls += ' seat-preferred'
-  if (s.near_window) {
-    const side = nearWindowSide(s)
-    if (side) cls += ' ' + side
-  }
-  return cls
-}
-
-function seatTip(s) {
-  const free = s.all_windows || s.available_windows || []
-  const conflict = filterApplied.value && !queryDirty.value && s.status === 'available' && !hasWindows(s) ? ' · 所选时段已有预约或不连续' : ''
-  return `${s.seat_no} · ${seatType(s)} · ${zoneName[s.zone] || s.zone}${s.near_window ? ' · 靠窗' : ''}${s.has_power ? ' · 插座' : ''} · ${s.row_no}行${s.col_no}列${s.resource_reason ? ' · 原因：' + s.resource_reason : ''}${s.closed_reasons?.length ? ' · ' + s.closed_reasons.join('；') : ''} · ${free.length ? `全部空闲时段：${free.map(item => `${item.available_start}–${item.available_end}`).join('、')}` : '无空闲时段'}${s.status !== 'available' ? ' · ' + (s.status === 'maintenance' ? '维护中' : '停用') : ''}${conflict}`
-}
-
-// 座位悬浮提示（共享单例，fixed 定位避免被滚动容器裁剪）
-function onGridOver(e) {
-  const seatEl = e.target.closest('.seat')
-  if (!seatEl) return
-  const s = seats.value.find((x) => String(x.id) === seatEl.dataset.id)
-  if (!s) return
-  const rect = seatEl.getBoundingClientRect()
-  hoverTip.value = {
-    text: seatTip(s),
-    x: Math.min(Math.max(rect.left + rect.width / 2, 90), window.innerWidth - 90),
-    y: rect.top
-  }
-}
-function onGridLeave() {
-  hoverTip.value = null
-}
-
 function onSeatClick(s) {
   if (queryDirty.value || loading.value || mapError.value || submitting.value || eligibilityLoading.value || restricted.value) return
   if (!room.value?.enabled) { message.info(`空间已停用：${room.value?.resource_reason || '请查看资源说明'}`); return }
@@ -253,10 +181,6 @@ function onSeatClick(s) {
   selected.value = s
   const first = s.matching_windows?.[0] || s.available_windows?.[0]
   if (first) chooseWindow(first)
-}
-
-function seatDisabled(s) {
-  return eligibilityLoading.value || restricted.value || !room.value?.enabled || !hasWindows(s) || s.status !== 'available' || loading.value || submitting.value || queryDirty.value
 }
 
 async function confirmBooking() {
@@ -309,13 +233,6 @@ async function confirmBooking() {
   } finally { if (alive) submitting.value = false }
 }
 
-// 统计右栏实时数据
-const seatStats = computed(() => {
-  const total = seats.value.length
-  const down = seats.value.filter(seat => !room.value?.enabled || seat.status !== 'available').length
-  const free = seats.value.filter(seat => room.value?.enabled && seat.status === 'available' && hasWindows(seat)).length
-  return { total, free, occ: total - down - free, down }
-})
 onBeforeUnmount(() => {
   alive = false; policyRequest++
   disposeLocation()
@@ -402,7 +319,7 @@ onMounted(async () => {
         @change-duration="changeDuration"
         @normalize-duration="normalizeDurationValue"
         @toggle-preference="togglePreference"
-        @clear-preferences="preferences = []"
+        @clear-preferences="clearPreferences"
         @submit="confirmBooking"
       />
       <SBanner v-if="bookingError && !restricted" type="error" :title="bookingError">
