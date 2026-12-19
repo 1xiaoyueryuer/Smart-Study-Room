@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { operationReason, validatePassword } from '../src/components/admin/userForm.js'
+import * as userImportLogic from '../src/composables/useUserImport.js'
 
 const file = () => new File(['campus_id,real_name,role\n202630001,测试,staff'], 'users.csv', { type: 'text/csv' })
 const validPreview = () => ({ file_sha256: 'sha256-test', total: 1, valid_count: 1, invalid_count: 0, rows: [{ row_number: 2, campus_id: '202630001', username: '202630001', real_name: '测试', role: 'staff', phone: '', email: '', errors: [] }] })
@@ -20,7 +21,7 @@ async function importer(overrides = {}) {
   const source = (await readFile(new URL('../src/components/admin/UserImport.vue', import.meta.url), 'utf8')).split('<script setup>')[1].split('</script>')[0]
   const module = new vm.SourceTextModule(source + '\nexport { selectFile, inspectFile, confirmImport, preview, canConfirm, initialPassword, reason, error, result, unknownResult, conflictRows }', { context })
   await module.link(specifier => {
-    const exports = mocks[specifier]
+    const exports = specifier.endsWith('/useUserImport.js') ? userImportLogic : mocks[specifier]
     assert.ok(exports, specifier)
     return new vm.SyntheticModule(Object.keys(exports), function () { for (const [key, value] of Object.entries(exports)) this.setExport(key, value) }, { context })
   })
