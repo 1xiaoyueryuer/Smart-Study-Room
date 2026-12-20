@@ -83,13 +83,8 @@ watch(() => route.fullPath, () => { syncRouteHash() }, { immediate: true })
           </div>
 
           <ProfileContactForm
-            :loading="profileLoading"
-            :error="profileError"
-            :phone="contacts.phone"
-            :email="contacts.email"
-            :contact-error="contactError"
-            :contact-success="contactSuccess"
-            :saving-contacts="savingContacts"
+            :status="{ loading: profileLoading, error: profileError }"
+            :contact="{ phone: contacts.phone, email: contacts.email, error: contactError, success: contactSuccess }"
             @update:phone="contacts.phone = $event"
             @update:email="contacts.email = $event"
             @retry="loadProfile"
