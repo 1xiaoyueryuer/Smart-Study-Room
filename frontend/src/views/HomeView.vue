@@ -114,11 +114,8 @@ onUnmounted(() => {
 
         <!-- 右上角黑板面板：我的学习安排（保留原有数据与入口） -->
         <HomeLearningBoard
-          :loading="reservationsLoading"
-          :error="reservationsError"
-          :items="activeReservations"
-          :status-text="statusText"
-          :time-text="timeText"
+          :state="{ loading: reservationsLoading, error: reservationsError }"
+          :schedule="{ items: activeReservations, statusText, timeText }"
         />
       </div>
 

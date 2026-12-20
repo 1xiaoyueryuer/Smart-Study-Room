@@ -1,10 +1,7 @@
 <script setup>
 defineProps({
-  loading: Boolean,
-  error: { type: String, default: '' },
-  items: { type: Array, default: () => [] },
-  statusText: { type: Function, required: true },
-  timeText: { type: Function, required: true }
+  state: { type: Object, required: true },
+  schedule: { type: Object, required: true }
 })
 </script>
 
@@ -18,19 +15,19 @@ defineProps({
         </h3>
         <RouterLink to="/mine" class="board-link">全部历史 ›</RouterLink>
       </div>
-      <p v-if="loading" class="board-hint">正在读取本人预约…</p>
-      <p v-else-if="error" class="board-hint">{{ error }}</p>
-      <ul v-else-if="items.length" class="board-list">
-        <li v-for="row in items.slice(0, 3)" :key="row.id">
+      <p v-if="state.loading" class="board-hint">正在读取本人预约…</p>
+      <p v-else-if="state.error" class="board-hint">{{ state.error }}</p>
+      <ul v-else-if="schedule.items.length" class="board-list">
+        <li v-for="row in schedule.items.slice(0, 3)" :key="row.id">
           <RouterLink v-if="row.status === 'pending'" :to="`/mine/${row.id}/checkin`" class="board-item">
             <b>{{ row.room_name }} · {{ row.seat_no }}</b>
-            <small>{{ timeText(row) }}</small>
-            <em>{{ statusText(row) }}</em>
+            <small>{{ schedule.timeText(row) }}</small>
+            <em>{{ schedule.statusText(row) }}</em>
           </RouterLink>
           <RouterLink v-else :to="'/mine'" class="board-item">
             <b>{{ row.room_name }} · {{ row.seat_no }}</b>
-            <small>{{ timeText(row) }}</small>
-            <em>{{ statusText(row) }}</em>
+            <small>{{ schedule.timeText(row) }}</small>
+            <em>{{ schedule.statusText(row) }}</em>
           </RouterLink>
         </li>
       </ul>
