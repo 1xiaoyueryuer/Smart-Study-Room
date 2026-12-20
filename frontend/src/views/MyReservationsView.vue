@@ -71,30 +71,34 @@ onMounted(async()=>{await refreshAll();const target=reviewReservationParam(route
       </section>
 
       <ReservationRecordsTable
-        :page-items="pageItems"
-        :has-items="filtered.length > 0"
-        :loading="loading"
-        :error="error"
-        :action-error="actionError"
-        :action-result="actionResult"
-        :action-result-id="actionResultId"
-        :show-violation-record="showViolationRecord"
-        :busy-id="busyId"
-        :filters="filters"
-        :fields="fields"
-        :snapshot="snapshot"
-        :snapshot-query="snapshotQuery"
-        :status-meta="statusMeta"
-        :source-meta="sourceMeta"
-        :termination-labels="terminationLabels"
-        :action-variant="actionVariant"
-        :deadline-of="deadlineOf"
-        :actions-of="actionsOf"
-        :do-action="doAction"
-        :request-occupation-help="requestOccupationHelp"
-        :show-review-entry="showReviewEntry"
-        :open-review="openReview"
-        :read-action-result="readActionResult"
+        :records="{
+          pageItems,
+          hasItems: filtered.length > 0,
+          loading,
+          error,
+          filters,
+          fields,
+          snapshot,
+          snapshotQuery,
+          statusMeta,
+          sourceMeta,
+          terminationLabels,
+          actionVariant
+        }"
+        :actions="{
+          actionError,
+          actionResult,
+          actionResultId,
+          showViolationRecord,
+          busyId,
+          deadlineOf,
+          actionsOf,
+          doAction,
+          requestOccupationHelp,
+          showReviewEntry,
+          openReview,
+          readActionResult
+        }"
         @refresh="refreshAll"
         @update:filters="setFilters"
         @apply="pager.apply"
