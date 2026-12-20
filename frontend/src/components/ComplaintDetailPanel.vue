@@ -5,29 +5,25 @@ import SEmpty from './ui/SEmpty.vue'
 import ComplaintRecord from './ComplaintRecord.vue'
 
 defineProps({
-  selectedId: { type: [String, Number], default: null },
-  detail: { type: Object, default: null },
-  emptyList: Boolean,
-  detailLoading: Boolean,
-  detailError: { type: String, default: '' },
-  targetProgress: { type: [Object, String, Number, Boolean], default: null }
+  selection: { type: Object, required: true },
+  content: { type: Object, required: true }
 })
 defineEmits(['close', 'retry'])
 </script>
 
 <template>
-  <section class="card detail-panel" :class="{'align-empty': !detail && emptyList}">
+  <section class="card detail-panel" :class="{'align-empty': !content.detail && selection.emptyList}">
     <div class="detail-head">
       <h3>详情</h3>
       <div class="row-actions">
-        <RouterLink v-if="selectedId" :to="`/complaints/${selectedId}`" class="text-link">处理进度与可见范围</RouterLink>
-        <SButton v-if="selectedId" size="sm" @click="$emit('close')">关闭</SButton>
+        <RouterLink v-if="selection.selectedId" :to="`/complaints/${selection.selectedId}`" class="text-link">处理进度与可见范围</RouterLink>
+        <SButton v-if="selection.selectedId" size="sm" @click="$emit('close')">关闭</SButton>
       </div>
     </div>
-    <p v-if="detailLoading" role="status">正在加载详情…</p>
-    <SBanner v-if="detailError" type="error" title="暂时无法加载这条记录"><SButton size="sm" @click="$emit('retry')">重新加载详情</SButton></SBanner>
-    <ComplaintRecord v-if="detail && !detailLoading" :record="detail" :target-progress="targetProgress" compact />
-    <SEmpty v-else-if="!detailLoading && !detailError" description="选择一条记录查看处理进度" />
+    <p v-if="content.loading" role="status">正在加载详情…</p>
+    <SBanner v-if="content.error" type="error" title="暂时无法加载这条记录"><SButton size="sm" @click="$emit('retry')">重新加载详情</SButton></SBanner>
+    <ComplaintRecord v-if="content.detail && !content.loading" :record="content.detail" :target-progress="content.targetProgress" compact />
+    <SEmpty v-else-if="!content.loading && !content.error" description="选择一条记录查看处理进度" />
   </section>
 </template>
 

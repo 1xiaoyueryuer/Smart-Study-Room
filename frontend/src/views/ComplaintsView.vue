@@ -74,12 +74,8 @@ onBeforeUnmount(dispose)
       />
 
       <ComplaintDetailPanel
-        :selected-id="selectedId"
-        :detail="detail"
-        :empty-list="!visibleItems.length"
-        :detail-loading="detailLoading"
-        :detail-error="detailError"
-        :target-progress="detail && !detailLoading ? targetClock.progress(detail) : null"
+        :selection="{ selectedId, emptyList: !visibleItems.length }"
+        :content="{ detail, loading: detailLoading, error: detailError, targetProgress: detail && !detailLoading ? targetClock.progress(detail) : null }"
         @close="closeDetail"
         @retry="selectItem({id:selectedId})"
       />
