@@ -99,19 +99,15 @@ defineExpose({ seatCard })
     </div>
     <BookingSeatGrid
       v-if="roomState.presentation === 'map'"
-      :loading="roomState.loading"
-      :room="roomState.room"
-      :seats="seatData.seats"
-      :selected="seatData.selected"
-      :ranked-results="seatData.rankedResults"
-      :query-dirty="roomState.queryDirty"
-      :frame-style="seatPresentation.frameStyle"
-      :grid-style="seatPresentation.gridStyle"
-      :window-sides="seatPresentation.windowSides"
-      :seat-class="seatPresentation.seatClass"
-      :seat-tip="seatPresentation.seatTip"
-      :seat-disabled="seatPresentation.seatDisabled"
-      :is-preferred-seat="seatPresentation.isPreferredSeat"
+      :grid-data="{
+        loading: roomState.loading,
+        room: roomState.room,
+        seats: seatData.seats,
+        selected: seatData.selected,
+        rankedResults: seatData.rankedResults,
+        queryDirty: roomState.queryDirty
+      }"
+      :presentation="seatPresentation"
       @grid-over="$emit('grid-over', $event)"
       @grid-leave="$emit('grid-leave')"
       @seat-click="$emit('seat-click', $event)"

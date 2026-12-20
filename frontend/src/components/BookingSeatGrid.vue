@@ -2,56 +2,45 @@
 import SeatPlanDesk from './SeatPlanDesk.vue'
 
 defineProps({
-  loading: Boolean,
-  room: { type: Object, default: null },
-  seats: { type: Array, default: () => [] },
-  selected: { type: Object, default: null },
-  rankedResults: { type: Array, default: () => [] },
-  queryDirty: Boolean,
-  frameStyle: { type: Object, default: () => ({}) },
-  gridStyle: { type: Object, default: () => ({}) },
-  windowSides: { type: Object, default: () => ({}) },
-  seatClass: { type: Function, required: true },
-  seatTip: { type: Function, required: true },
-  seatDisabled: { type: Function, required: true },
-  isPreferredSeat: { type: Function, required: true }
+  gridData: { type: Object, required: true },
+  presentation: { type: Object, required: true }
 })
 defineEmits(['grid-over', 'grid-leave', 'seat-click'])
 </script>
 <template>
   <div class="responsive-scroll" tabindex="0" aria-label="座位平面图，可左右滑动">
-    <div v-loading="loading" class="seat-grid-wrap" @mouseover="$emit('grid-over', $event)" @mouseleave="$emit('grid-leave')">
-      <div v-if="!room" class="empty-tip muted">请先选择自习室和日期</div>
-      <div v-else :style="frameStyle" class="room-frame">
+    <div v-loading="gridData.loading" class="seat-grid-wrap" @mouseover="$emit('grid-over', $event)" @mouseleave="$emit('grid-leave')">
+      <div v-if="!gridData.room" class="empty-tip muted">请先选择自习室和日期</div>
+      <div v-else :style="presentation.frameStyle" class="room-frame">
         <!-- 顶部：窗或墙 -->
-        <div class="wall wall-top" :class="{ window: windowSides.top }" aria-hidden="true"></div>
+        <div class="wall wall-top" :class="{ window: presentation.windowSides.top }" aria-hidden="true"></div>
         <!-- 左：窗或墙 -->
-        <div class="wall wall-left" :class="{ window: windowSides.left }" aria-hidden="true"></div>
+        <div class="wall wall-left" :class="{ window: presentation.windowSides.left }" aria-hidden="true"></div>
         <!-- 座位网格 -->
-        <div :style="gridStyle" class="seat-grid">
+        <div :style="presentation.gridStyle" class="seat-grid">
           <button
-            v-for="s in seats"
+            v-for="s in gridData.seats"
             :key="s.id"
-            :class="seatClass(s)"
+            :class="presentation.seatClass(s)"
             :data-id="s.id"
             type="button"
             :style="{ gridRow: s.row_no, gridColumn: s.col_no }"
-            :aria-label="seatTip(s)"
-            :aria-pressed="selected?.id === s.id"
-            :aria-disabled="seatDisabled(s)"
-            :disabled="seatDisabled(s)"
+            :aria-label="presentation.seatTip(s)"
+            :aria-pressed="gridData.selected?.id === s.id"
+            :aria-disabled="presentation.seatDisabled(s)"
+            :disabled="presentation.seatDisabled(s)"
             @click="$emit('seat-click', s)"
           >
             <SeatPlanDesk :computer="s.zone === 'computer'" :power="s.has_power" />
-            <span class="seat-no">{{ s.seat_no }}<span v-if="!queryDirty && rankedResults[0]?.seat_id === s.id"> · 首选</span></span>
-            <span v-if="!queryDirty && s.matching_windows?.length && isPreferredSeat(s)" class="seat-preference">偏好</span>
+            <span class="seat-no">{{ s.seat_no }}<span v-if="!gridData.queryDirty && gridData.rankedResults[0]?.seat_id === s.id"> · 首选</span></span>
+            <span v-if="!gridData.queryDirty && s.matching_windows?.length && presentation.isPreferredSeat(s)" class="seat-preference">偏好</span>
           </button>
         </div>
         <!-- 右：窗或墙 -->
-        <div class="wall wall-right" :class="{ window: windowSides.right }" aria-hidden="true"></div>
+        <div class="wall wall-right" :class="{ window: presentation.windowSides.right }" aria-hidden="true"></div>
         <!-- 底部：窗或墙（有门时底部为墙） -->
-        <div class="wall wall-bottom" :class="{ window: windowSides.bottom }">
-          <template v-if="!windowSides.bottom">
+        <div class="wall wall-bottom" :class="{ window: presentation.windowSides.bottom }">
+          <template v-if="!presentation.windowSides.bottom">
             <span class="wall-seg" aria-hidden="true"></span>
             <span class="door" aria-hidden="true"></span>
             <span class="wall-seg" aria-hidden="true"></span>
