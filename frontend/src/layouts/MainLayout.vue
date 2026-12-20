@@ -54,12 +54,8 @@ onUnmounted(() => {
     <div class="app-bg" aria-hidden="true"></div>
     <MobileTopbar
       v-if="isNarrowScreen"
-      :sidebar-collapsed="isSidebarCollapsed"
-      :at-top="isAtTop"
-      :menus="menus"
-      :current-path="route.path"
-      :page-title="mobilePageTitle"
-      :title-progress="mobileTitleProgress"
+      :navigation="{ menus, currentPath: route.path }"
+      :display="{ sidebarCollapsed: isSidebarCollapsed, atTop: isAtTop, pageTitle: mobilePageTitle, titleProgress: mobileTitleProgress }"
       @open-sidebar="openSidebar"
       @navigate="go"
     />

@@ -4,19 +4,15 @@ import AppIcon from './AppIcon.vue'
 import MobileQuickMenu from './MobileQuickMenu.vue'
 
 const props = defineProps({
-  sidebarCollapsed: { type: Boolean, default: true },
-  atTop: { type: Boolean, default: true },
-  menus: { type: Array, default: () => [] },
-  currentPath: { type: String, default: '/' },
-  pageTitle: { type: String, default: '' },
-  titleProgress: { type: Number, default: 0 }
+  navigation: { type: Object, required: true },
+  display: { type: Object, required: true }
 })
 
 const emit = defineEmits(['open-sidebar', 'navigate'])
 const quickMenu = ref(null)
 const isMenuOpen = ref(false)
 
-const quickMenus = computed(() => props.menus.filter((item) => item.index !== props.currentPath))
+const quickMenus = computed(() => props.navigation.menus.filter((item) => item.index !== props.navigation.currentPath))
 
 function closeQuickMenu() {
   quickMenu.value?.close()
@@ -34,8 +30,8 @@ function navigate(path) {
 }
 
 
-watch(() => props.currentPath, closeQuickMenu)
-watch(() => props.sidebarCollapsed, (collapsed) => {
+watch(() => props.navigation.currentPath, closeQuickMenu)
+watch(() => props.display.sidebarCollapsed, (collapsed) => {
   if (!collapsed) closeQuickMenu()
 })
 
@@ -46,16 +42,16 @@ watch(() => props.sidebarCollapsed, (collapsed) => {
     class="mobile-topbar"
     :class="{ 'has-expanded-panel': isMenuOpen }"
     :style="{
-      '--title-progress': Math.max(0, Math.min(1, titleProgress)),
-      '--title-offset': `${(1 - Math.max(0, Math.min(1, titleProgress))) * 10}px`
+      '--title-progress': Math.max(0, Math.min(1, display.titleProgress)),
+      '--title-offset': `${(1 - Math.max(0, Math.min(1, display.titleProgress))) * 10}px`
     }"
     aria-label="移动端快捷导航"
   >
     <button
-      v-if="sidebarCollapsed"
+      v-if="display.sidebarCollapsed"
       type="button"
       class="topbar-action sidebar-action"
-      :class="{ 'at-top': atTop }"
+      :class="{ 'at-top': display.atTop }"
       aria-label="展开侧栏"
       title="展开侧栏"
       @click="openSidebar"
@@ -65,7 +61,7 @@ watch(() => props.sidebarCollapsed, (collapsed) => {
     <span v-else class="topbar-placeholder" />
 
     <div class="mobile-page-title" aria-live="polite">
-      {{ pageTitle }}
+      {{ display.pageTitle }}
     </div>
 
     <MobileQuickMenu
