@@ -1,15 +1,14 @@
 <script setup>
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
-import { onMounted, onBeforeUnmount, ref } from 'vue'
+import { onMounted, onBeforeUnmount } from 'vue'
 import { listMyReminders } from '../api/complaint'
+import { useRemindersPanel } from '../composables/useRemindersPanel.js'
 import SButton from './ui/SButton.vue'
 import SBanner from './ui/SBanner.vue'
 import SEmpty from './ui/SEmpty.vue'
-const items=ref([]),loading=ref(false),loaded=ref(false),error=ref('')
-let sequence=0,alive=true
-async function load(){const ticket=++sequence;loading.value=true;error.value='';try{const response=await listMyReminders();if(alive&&ticket===sequence){if(!Array.isArray(response.data))throw new Error('提醒记录返回不完整');items.value=response.data;loaded.value=true}}catch(failure){if(alive&&ticket===sequence)error.value=failure.message}finally{if(alive&&ticket===sequence)loading.value=false}}
+const { items,loading,loaded,error,load,dispose }=useRemindersPanel({listMyReminders})
 onMounted(load)
-onBeforeUnmount(()=>{alive=false;sequence++})
+onBeforeUnmount(dispose)
 </script>
 <template>
   <section class="card reminder-panel">
