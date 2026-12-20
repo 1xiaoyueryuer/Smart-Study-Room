@@ -60,8 +60,9 @@ const previewPhotoIds = computed(() => props.photos.length
         </div>
       </div>
       <SDialog :model-value="previewOpen" title="预览校园公开内容" width="520px" @update:model-value="emit('update:previewOpen', $event)">
-        <ComplaintCampusCard :room-name="roomName" :summary="summary.trim()" :status="status"
-          :category="category" :details="details.trim()" :photo-ids="previewPhotoIds" :load-photo="getComplaintAttachment" preview />
+        <ComplaintCampusCard
+          :content="{ roomName, summary: summary.trim(), status, category, details: details.trim(), photoIds: previewPhotoIds }"
+          :media="{ loadPhoto: getComplaintAttachment, preview: true }" />
         <template #footer>
           <SButton @click="emit('update:previewOpen', false)">返回修改</SButton>
           <SButton variant="primary" :disabled="disabled" @click="emit('confirm')">{{ confirmLabel }}</SButton>

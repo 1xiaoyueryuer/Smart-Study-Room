@@ -6,19 +6,12 @@ import ProtectedAttachment from './ProtectedAttachment.vue'
 import { useLazyVisibility } from '../composables/useLazyVisibility.js'
 
 const props = defineProps({
-  roomName: String,
-  summary: { type: String, required: true },
-  status: { type: String, required: true },
-  category: String,
-  details: String,
-  photoIds: { type: Array, default: () => [] },
-  loadPhoto: { type: Function, required: true },
-  loadThumbnail: Function,
-  preview: Boolean
+  content: { type: Object, required: true },
+  media: { type: Object, required: true }
 })
 const card = ref(null)
 const { visible: photosVisible, start, stop } = useLazyVisibility({
-  preview: props.preview,
+  preview: props.media.preview,
   createObserver: callback => {
     if (typeof IntersectionObserver !== 'function') return null
     const observer = new IntersectionObserver(callback, { rootMargin: '160px' })
@@ -34,20 +27,20 @@ onBeforeUnmount(stop)
   <article ref="card" class="campus-card">
     <header>
       <div class="campus-card-location">
-        <small v-if="publicComplaintCategories[category]">{{ publicComplaintCategories[category] }}</small>
-        <strong>{{ roomName || '未关联空间' }}</strong>
+        <small v-if="publicComplaintCategories[content.category]">{{ publicComplaintCategories[content.category] }}</small>
+        <strong>{{ content.roomName || '未关联空间' }}</strong>
       </div>
-      <span class="pill pill-neutral">{{ complaintStatuses[status] }}</span>
+      <span class="pill pill-neutral">{{ complaintStatuses[content.status] }}</span>
     </header>
-    <p>{{ summary }}</p>
-    <details v-if="details" :open="preview">
+    <p>{{ content.summary }}</p>
+    <details v-if="content.details" :open="media.preview">
       <summary>详细说明</summary>
-      <p>{{ details }}</p>
+      <p>{{ content.details }}</p>
     </details>
-    <div v-if="photosVisible && photoIds.length" class="campus-photo-grid" aria-label="公开照片">
-      <ProtectedAttachment v-for="(id, index) in photoIds" :key="id" :attachment="{ id }"
-        :photo-number="index + 1" :load-content="loadThumbnail || loadPhoto"
-        :load-preview="loadThumbnail ? loadPhoto : undefined" :static-preview="preview" />
+    <div v-if="photosVisible && content.photoIds.length" class="campus-photo-grid" aria-label="公开照片">
+      <ProtectedAttachment v-for="(id, index) in content.photoIds" :key="id" :attachment="{ id }"
+        :photo-number="index + 1" :load-content="media.loadThumbnail || media.loadPhoto"
+        :load-preview="media.loadThumbnail ? media.loadPhoto : undefined" :static-preview="media.preview" />
     </div>
   </article>
 </template>

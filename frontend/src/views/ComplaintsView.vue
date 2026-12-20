@@ -53,9 +53,9 @@ onBeforeUnmount(dispose)
       </SBanner>
       <p v-if="campusLoading" role="status">正在加载校园公开求助…</p>
       <template v-else-if="!campusError">
-        <ComplaintCampusCard v-for="(item, index) in campusItems" :key="index" :room-name="item.room_name" :category="item.category"
-          :summary="item.public_summary" :details="item.public_details" :status="item.status"
-          :photo-ids="item.public_attachment_ids" :load-photo="getCampusComplaintPhoto" :load-thumbnail="getCampusComplaintThumbnail" />
+        <ComplaintCampusCard v-for="(item, index) in campusItems" :key="index"
+          :content="{ roomName: item.room_name, category: item.category, summary: item.public_summary, details: item.public_details, status: item.status, photoIds: item.public_attachment_ids }"
+          :media="{ loadPhoto: getCampusComplaintPhoto, loadThumbnail: getCampusComplaintThumbnail }" />
         <SEmpty v-if="campusLoaded && !campusItems.length" :description="campusSnapshot.total ? '这一页暂无公开求助' : '暂无校园公开求助'" />
       </template>
       <RecordPageControls v-if="!campusError && campusSnapshot && (campusSnapshot.page > 1 || campusSnapshot.total > campusSnapshot.page_size)"

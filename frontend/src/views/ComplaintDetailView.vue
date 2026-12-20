@@ -87,9 +87,9 @@ onBeforeUnmount(dispose)
           </div>
         </div>
         <ComplaintCampusCard v-if="!visibilityDraft && currentVisibility === 'campus' && record.public_summary"
-          :key="`published:${record.version}`" :room-name="publicationRoom" :category="publicationCategory" :status="record.status"
-          :summary="record.public_summary" :details="record.public_details" :photo-ids="record.public_attachment_ids"
-          :load-photo="getCampusComplaintPhoto" :load-thumbnail="getCampusComplaintThumbnail" />
+          :key="`published:${record.version}`"
+          :content="{ roomName: publicationRoom, category: publicationCategory, status: record.status, summary: record.public_summary, details: record.public_details, photoIds: record.public_attachment_ids }"
+          :media="{ loadPhoto: getCampusComplaintPhoto, loadThumbnail: getCampusComplaintThumbnail }" />
         <form v-if="visibilityDraft && record.status !== 'withdrawn'" class="owner-visibility" @submit.prevent="saveVisibility">
           <SBanner v-if="visibilityError" type="error" :title="visibilityError" />
           <ComplaintVisibilityFields v-model:visibility="visibilityDraft.visibility" v-model:summary="visibilityDraft.summary"
