@@ -5,22 +5,9 @@ import SEmpty from './ui/SEmpty.vue'
 import RecordPageControls from './RecordPageControls.vue'
 
 defineProps({
-  categories: { type: Array, default: () => [] },
-  category: { type: String, default: 'all' },
-  loading: Boolean,
-  error: { type: String, default: '' },
-  visibleItems: { type: Array, default: () => [] },
-  selectedId: { type: [String, Number], default: null },
-  loaded: Boolean,
-  statuses: { type: Object, default: () => ({}) },
-  complaintNumber: { type: Function, required: true },
-  titleOf: { type: Function, required: true },
-  categoryOf: { type: Function, required: true },
-  roomOf: { type: Function, required: true },
-  timeOf: { type: Function, required: true },
-  snapshot: { type: Object, default: null },
-  snapshotQuery: { type: Object, default: null },
-  fields: { type: Array, default: () => [] }
+  list: { type: Object, required: true },
+  presentation: { type: Object, required: true },
+  paging: { type: Object, required: true }
 })
 defineEmits(['select-category', 'reload', 'select-item', 'page'])
 </script>
@@ -28,25 +15,25 @@ defineEmits(['select-category', 'reload', 'select-item', 'page'])
 <template>
   <section class="card list-panel">
     <nav class="complaint-tabs" aria-label="求助类型">
-      <button v-for="tab in categories" :key="tab.key" type="button" :class="{active: category === tab.key}" :disabled="loading" @click="$emit('select-category', tab.key)">{{ tab.label }}</button>
+      <button v-for="tab in list.categories" :key="tab.key" type="button" :class="{active: list.category === tab.key}" :disabled="list.loading" @click="$emit('select-category', tab.key)">{{ tab.label }}</button>
     </nav>
-    <SBanner v-if="error" type="error" title="暂时无法加载求助记录"><SButton size="sm" @click="$emit('reload')">重新加载记录</SButton></SBanner>
-    <p v-if="loading" role="status">正在加载求助记录…</p>
-    <ul v-if="!loading" class="ticket-list">
-      <li v-for="item in visibleItems" :key="item.id">
-        <button type="button" class="ticket-item" :class="{active: selectedId === item.id}" @click="$emit('select-item', item)">
+    <SBanner v-if="list.error" type="error" title="暂时无法加载求助记录"><SButton size="sm" @click="$emit('reload')">重新加载记录</SButton></SBanner>
+    <p v-if="list.loading" role="status">正在加载求助记录…</p>
+    <ul v-if="!list.loading" class="ticket-list">
+      <li v-for="item in list.visibleItems" :key="item.id">
+        <button type="button" class="ticket-item" :class="{active: list.selectedId === item.id}" @click="$emit('select-item', item)">
           <span class="ticket-top">
-            <span class="pill" :class="item.status === 'closed' ? 'pill-success' : item.status === 'submitted' ? 'pill-neutral' : 'pill-warning'">{{ statuses[item.status] || item.status }}</span>
-            <b class="ticket-code">{{ complaintNumber(item.id) }}</b>
+            <span class="pill" :class="item.status === 'closed' ? 'pill-success' : item.status === 'submitted' ? 'pill-neutral' : 'pill-warning'">{{ presentation.statuses[item.status] || item.status }}</span>
+            <b class="ticket-code">{{ presentation.complaintNumber(item.id) }}</b>
           </span>
-          <b class="ticket-title">{{ titleOf(item) }}</b>
-          <small class="ticket-meta">{{ categoryOf(item) }} · {{ roomOf(item) }}</small>
-          <small class="ticket-time">提交时间 {{ timeOf(item) }}</small>
+          <b class="ticket-title">{{ presentation.titleOf(item) }}</b>
+          <small class="ticket-meta">{{ presentation.categoryOf(item) }} · {{ presentation.roomOf(item) }}</small>
+          <small class="ticket-time">提交时间 {{ presentation.timeOf(item) }}</small>
         </button>
       </li>
     </ul>
-    <SEmpty v-if="loaded && !loading && !error && !visibleItems.length" description="该分类暂无记录，可新建求助" />
-    <RecordPageControls :snapshot="snapshot" :query="snapshotQuery" :fields="fields" :disabled="loading" @page="$emit('page', $event)" />
+    <SEmpty v-if="list.loaded && !list.loading && !list.error && !list.visibleItems.length" description="该分类暂无记录，可新建求助" />
+    <RecordPageControls :snapshot="paging.snapshot" :query="paging.snapshotQuery" :fields="paging.fields" :disabled="list.loading" @page="$emit('page', $event)" />
   </section>
 </template>
 
