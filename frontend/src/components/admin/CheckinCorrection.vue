@@ -1,28 +1,20 @@
 <script setup>
 import { formatCampusDateTime } from '../../composables/campusDateTime.js'
 import { reservationStatuses } from '../../composables/complaintForm.js'
-import {ref,onBeforeUnmount} from 'vue'
+import {onBeforeUnmount} from 'vue'
 import request from '../../api/request'
 import {correctionIntent,validCorrectionDetail,validCorrectionReceipt} from '../../composables/checkinCorrection.js'
+import {useCheckinCorrection} from '../../composables/useCheckinCorrection.js'
 import UsageRecordSummary from '../UsageRecordSummary.vue'
 import SInput from '../ui/SInput.vue'
 import SButton from '../ui/SButton.vue'
 import SDialog from '../ui/SDialog.vue'
 import SBanner from '../ui/SBanner.vue'
-const id=ref(''),detail=ref(null),busy=ref(false),error=ref(''),success=ref(''),dialog=ref(false),pending=ref(null),stale=ref(false)
-const blank=now=>({checkin_at:now,reason:'',verification_note:'',facts_confirmed:false})
-const form=ref(blank('')),drafts=new Map();let alive=true,sequence=0,selected=null
-onBeforeUnmount(()=>{alive=false;sequence++;drafts.clear()})
-function remember(){if(selected!==null)drafts.set(selected,JSON.parse(JSON.stringify(form.value)))}
-async function load(){if(busy.value||pending.value)return;const target=Number(id.value);if(!Number.isSafeInteger(target)||target<1){error.value='请输入正整数预约编号';return}remember();const ticket=++sequence;selected=target;busy.value=true;error.value='';success.value='';detail.value=null;stale.value=false
- try{const {data}=await request.get(`/admin/reservations/${target}/checkin-correction`,{silent:true});if(!alive||ticket!==sequence)return;if(!validCorrectionDetail(data,target))throw new Error('管理预约详情不完整');detail.value=data;form.value=drafts.has(target)?JSON.parse(JSON.stringify(drafts.get(target))):blank(data.server_now)}
- catch(e){if(alive&&ticket===sequence)error.value=e.message}finally{if(alive&&ticket===sequence)busy.value=false}}
-function preview(){error.value='';if(!detail.value?.can_correct||stale.value||busy.value||pending.value)return;try{correctionIntent(form.value);dialog.value=true}catch(e){error.value=e.message}}
-async function submit(){if(busy.value)return;if(!pending.value){if(!detail.value?.can_correct||stale.value||!dialog.value)return;try{pending.value={id:detail.value.reservation.id,body:{...correctionIntent(form.value),operation_id:crypto.randomUUID()}}}catch(e){error.value=e.message;return}}const frozen=pending.value;const ticket=sequence;busy.value=true;error.value=''
- try{const {data}=await request.post(`/admin/reservations/${frozen.id}/correct-checkin`,frozen.body,{silent:true,timeout:120000});if(!alive||ticket!==sequence)return;if(!validCorrectionReceipt(data,frozen))throw new Error('回执不完整，请保持原请求核对');detail.value=data;pending.value=null;dialog.value=false;drafts.delete(frozen.id);form.value=blank('');success.value=`预约#${frozen.id}补签已保存；以真实使用记录为准。`}
- catch(e){if(!alive||ticket!==sequence)return;error.value=e.message;if(e.status>=400&&e.status<500){remember();pending.value=null;dialog.value=false;stale.value=true}}
- finally{if(alive&&ticket===sequence)busy.value=false}}
-async function openReservation(value){if(busy.value||pending.value)return;id.value=String(value);await load()}
+const {
+  id,detail,busy,error,success,dialog,pending,stale,form,
+  load,preview,submit,openReservation,dispose
+}=useCheckinCorrection({request,crypto,correctionIntent,validCorrectionDetail,validCorrectionReceipt})
+onBeforeUnmount(dispose)
 defineExpose({openReservation})
 </script>
 <template><section class="card correction"><h3>核实补签</h3><p>按预约编号查询；符合条件的待签到预约可补签。</p><form class="correction-query" @submit.prevent="load"><label>预约编号<SInput v-model="id" :disabled="busy||!!pending" inputmode="numeric" /></label><SButton type="submit" :disabled="busy||!!pending">查询管理详情</SButton></form><SBanner v-if="error" type="error" :title="error"/><SBanner v-if="success" type="success" :title="success"/>
