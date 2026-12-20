@@ -74,10 +74,7 @@ watch(() => route.fullPath, () => { syncRouteHash() }, { immediate: true })
             <ProfileCreditRow
               v-if="auth.isOrdinary"
               v-model:credit-hint-open="creditHintOpen"
-              :overview="overview"
-              :credit-change="creditChange"
-              :credit-loading="creditLoading"
-              :credit-error="creditError"
+              :credit="{ overview, change: creditChange, loading: creditLoading, error: creditError }"
               @refresh="loadCredit()"
             />
           </div>

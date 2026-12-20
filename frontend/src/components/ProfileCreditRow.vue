@@ -4,11 +4,8 @@ import SBanner from './ui/SBanner.vue'
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
 
 const props = defineProps({
-  overview: { type: Object, default: null },
-  creditHintOpen: Boolean,
-  creditChange: { type: Number, default: 0 },
-  creditLoading: Boolean,
-  creditError: { type: String, default: '' }
+  credit: { type: Object, required: true },
+  creditHintOpen: Boolean
 })
 const emit = defineEmits(['update:creditHintOpen', 'refresh'])
 
@@ -20,9 +17,9 @@ function setHint(value) {
 <template>
   <div class="info-row credit-row">
     <div class="credit-label">
-      <span>{{ overview?.history_only ? '历史信誉分' : '当前信誉分' }}</span>
+      <span>{{ credit.overview?.history_only ? '历史信誉分' : '当前信誉分' }}</span>
       <div
-        v-if="overview && !overview.history_only"
+        v-if="credit.overview && !credit.overview.history_only"
         class="credit-help"
         @pointerenter="$event.pointerType !== 'touch' && setHint(true)"
         @pointerleave="$event.pointerType !== 'touch' && setHint(false)"
@@ -38,10 +35,10 @@ function setHint(value) {
           @keydown.esc.stop="setHint(false)"
         >!</button>
         <div v-show="creditHintOpen" id="profile-credit-help" class="credit-help-popup" role="tooltip">
-          <p>本轮有效违规 {{ overview.violation_count }} 次，每次扣 {{ overview.deduction_per_violation }} 分。</p>
-          <p v-if="overview.reset_at">
+          <p>本轮有效违规 {{ credit.overview.violation_count }} 次，每次扣 {{ credit.overview.deduction_per_violation }} 分。</p>
+          <p v-if="credit.overview.reset_at">
             当前预计恢复满分时间
-            <time :datetime="overview.reset_at">{{ formatCampusDateTime(overview.reset_at) }}</time>
+            <time :datetime="credit.overview.reset_at">{{ formatCampusDateTime(credit.overview.reset_at) }}</time>
           </p>
           <p v-else>暂无待恢复的扣分。</p>
         </div>
@@ -49,20 +46,20 @@ function setHint(value) {
     </div>
     <div class="credit-inline">
       <div class="credit-score">
-        <b class="credit-score-value">{{ overview?.score ?? '—' }}</b>
+        <b class="credit-score-value">{{ credit.overview?.score ?? '—' }}</b>
         <div class="credit-feedback-live" role="status">
           <Transition name="credit-reaction">
-            <div v-if="creditChange" class="credit-feedback" :class="creditChange > 0 ? 'credit-feedback--up' : 'credit-feedback--down'">
-              <span class="credit-emoji" aria-hidden="true">{{ creditChange > 0 ? '🎉' : '😢' }}</span>
-              <strong>信誉分{{ creditChange > 0 ? '增加' : '减少' }} {{ Math.abs(creditChange) }} 分</strong>
+            <div v-if="credit.change" class="credit-feedback" :class="credit.change > 0 ? 'credit-feedback--up' : 'credit-feedback--down'">
+              <span class="credit-emoji" aria-hidden="true">{{ credit.change > 0 ? '🎉' : '😢' }}</span>
+              <strong>信誉分{{ credit.change > 0 ? '增加' : '减少' }} {{ Math.abs(credit.change) }} 分</strong>
             </div>
           </Transition>
         </div>
       </div>
-      <SButton v-if="!creditError" size="sm" variant="ghost" :loading="creditLoading" @click="$emit('refresh')">刷新</SButton>
+      <SButton v-if="!credit.error" size="sm" variant="ghost" :loading="credit.loading" @click="$emit('refresh')">刷新</SButton>
     </div>
   </div>
-  <SBanner v-if="creditError" type="error" role="alert" title="暂时无法显示信誉分">
+  <SBanner v-if="credit.error" type="error" role="alert" title="暂时无法显示信誉分">
     <SButton size="sm" @click="$emit('refresh')">重新查询</SButton>
   </SBanner>
 </template>
