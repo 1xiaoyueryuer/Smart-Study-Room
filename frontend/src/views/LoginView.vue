@@ -52,18 +52,15 @@ const features = [
     <main class="auth-main">
       <LoginAccessCard
         v-if="!showSetup"
-        :loading="loading"
-        :error="loginError"
-        :username="loginForm.username"
-        :password="loginForm.password"
+        :status="{ loading, error: loginError }"
+        :form="{ username: loginForm.username, password: loginForm.password }"
         @update:username="loginForm.username = $event"
         @update:password="loginForm.password = $event"
         @submit="onLogin"
       />
       <LoginFirstSetupCard
         v-else
-        :saving="setupSaving"
-        :error="setupError"
+        :status="{ saving: setupSaving, error: setupError }"
         :form="setupForm"
         @update:field="setSetupField"
         @submit="onFirstSetup"

@@ -70,10 +70,7 @@ onUnmounted(() => {
     <template v-if="auth.isAdmin">
       <div class="hero-zone">
         <HomeHero
-          variant="admin"
-          subtitle="查看真实使用统计与待办，安排今天的开放资源"
-          :actions="adminHeroActions"
-          :kpis="adminKpis"
+          :hero="{ variant: 'admin', subtitle: '查看真实使用统计与待办，安排今天的开放资源', actions: adminHeroActions, kpis: adminKpis }"
           @action="target => router.push(target)"
         >
           <template #title><span class="hero-title-line">今日运营，一目了然</span></template>
@@ -100,10 +97,7 @@ onUnmounted(() => {
 
       <div class="hero-zone">
         <HomeHero
-          variant="user"
-          subtitle="预约专属座位，找到一段不被打扰的学习时光"
-          :actions="userHeroActions"
-          :kpis="userKpis"
+          :hero="{ variant: 'user', subtitle: '预约专属座位，找到一段不被打扰的学习时光', actions: userHeroActions, kpis: userKpis }"
           @action="target => router.push(target)"
         >
           <template #title>

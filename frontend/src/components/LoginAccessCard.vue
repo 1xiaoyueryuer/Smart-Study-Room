@@ -3,10 +3,8 @@ import SInput from './ui/SInput.vue'
 import SButton from './ui/SButton.vue'
 
 defineProps({
-  loading: Boolean,
-  error: { type: String, default: '' },
-  username: { type: String, default: '' },
-  password: { type: String, default: '' }
+  status: { type: Object, required: true },
+  form: { type: Object, required: true }
 })
 defineEmits(['update:username', 'update:password', 'submit'])
 </script>
@@ -19,16 +17,16 @@ defineEmits(['update:username', 'update:password', 'submit'])
     <div class="auth-form-col">
       <header class="auth-heading"><h2>欢迎回来</h2><p>为今天的学习，留一个好位置。</p></header>
       <form class="auth-form" @submit.prevent="$emit('submit')">
-        <p v-if="error" role="alert" class="form-error">{{ error }}</p>
+        <p v-if="status.error" role="alert" class="form-error">{{ status.error }}</p>
         <div class="form-field">
           <label class="form-label" for="login-username">账号</label>
-          <SInput id="login-username" :model-value="username" size="lg" placeholder="请输入校园账号" autocomplete="username" @update:model-value="$emit('update:username', $event)" />
+          <SInput id="login-username" :model-value="form.username" size="lg" placeholder="请输入校园账号" autocomplete="username" @update:model-value="$emit('update:username', $event)" />
         </div>
         <div class="form-field">
           <label class="form-label" for="login-password">密码</label>
           <SInput
             id="login-password"
-            :model-value="password"
+            :model-value="form.password"
             type="password"
             size="lg"
             placeholder="请输入密码"
@@ -37,7 +35,7 @@ defineEmits(['update:username', 'update:password', 'submit'])
             @update:model-value="$emit('update:password', $event)"
           />
         </div>
-        <SButton type="submit" variant="primary" size="lg" block :loading="loading">
+        <SButton type="submit" variant="primary" size="lg" block :loading="status.loading">
           登录
         </SButton>
       </form>

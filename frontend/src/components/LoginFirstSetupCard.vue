@@ -3,8 +3,7 @@ import SInput from './ui/SInput.vue'
 import SButton from './ui/SButton.vue'
 
 defineProps({
-  saving: Boolean,
-  error: { type: String, default: '' },
+  status: { type: Object, required: true },
   form: { type: Object, required: true }
 })
 defineEmits(['update:field', 'submit', 'cancel'])
@@ -15,7 +14,7 @@ defineEmits(['update:field', 'submit', 'cancel'])
     <div class="auth-form-col">
       <header class="auth-heading"><h2>首次使用设置</h2><p>请设置联系电话并修改初始登录密码，完成后才能进入系统。</p></header>
       <form class="auth-form" @submit.prevent="$emit('submit')">
-        <p v-if="error" role="alert" class="form-error">{{ error }}</p>
+        <p v-if="status.error" role="alert" class="form-error">{{ status.error }}</p>
         <div class="form-field">
           <label class="form-label" for="setup-current">当前密码 <span class="req">*</span></label>
           <SInput id="setup-current" :model-value="form.current_password" type="password" size="lg" placeholder="当前登录密码" show-password autocomplete="current-password" @update:model-value="$emit('update:field', 'current_password', $event)" />
@@ -36,7 +35,7 @@ defineEmits(['update:field', 'submit', 'cancel'])
           <label class="form-label" for="setup-email">邮箱（选填）</label>
           <SInput id="setup-email" :model-value="form.email" type="email" size="lg" maxlength="254" placeholder="选填" autocomplete="email" @update:model-value="$emit('update:field', 'email', $event)" />
         </div>
-        <SButton type="submit" variant="primary" size="lg" block :loading="saving">
+        <SButton type="submit" variant="primary" size="lg" block :loading="status.saving">
           完成设置并进入系统
         </SButton>
       </form>

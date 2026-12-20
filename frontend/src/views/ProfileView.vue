@@ -104,8 +104,7 @@ watch(() => route.fullPath, () => { syncRouteHash() }, { immediate: true })
     </div>
     <ProfilePasswordDialog
       v-model="passwordDialog"
-      :saving="passwordSaving"
-      :error="passwordError"
+      :status="{ saving: passwordSaving, error: passwordError }"
       :form="passwordForm"
       @update:field="setPasswordField"
       @submit="savePassword"

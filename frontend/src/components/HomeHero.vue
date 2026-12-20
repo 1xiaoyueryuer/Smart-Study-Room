@@ -1,15 +1,12 @@
 <script setup>
 defineProps({
-  variant: { type: String, default: 'user' },
-  subtitle: { type: String, default: '' },
-  actions: { type: Array, default: () => [] },
-  kpis: { type: Array, default: () => [] }
+  hero: { type: Object, required: true }
 })
 defineEmits(['action'])
 </script>
 
 <template>
-  <section class="hero-full" :class="{ 'hero-full--admin': variant === 'admin' }">
+  <section class="hero-full" :class="{ 'hero-full--admin': hero.variant === 'admin' }">
     <div class="hero-inner">
       <div class="hero-copy">
         <p class="hero-eyebrow" data-page-title>
@@ -17,13 +14,13 @@ defineEmits(['action'])
           <span>静阅 · 专注空间</span>
         </p>
         <h1 class="hero-title"><slot name="title" /></h1>
-        <p class="hero-sub">{{ subtitle }}</p>
+        <p class="hero-sub">{{ hero.subtitle }}</p>
       </div>
     </div>
     <div class="hero-bottom">
       <div class="hero-actions">
         <button
-          v-for="action in actions"
+          v-for="action in hero.actions"
           :key="action.label"
           type="button"
           class="hero-btn"
@@ -32,7 +29,7 @@ defineEmits(['action'])
         >{{ action.label }}</button>
       </div>
       <div class="hero-kpis">
-        <div v-for="kpi in kpis" :key="kpi.label" class="hero-kpi">
+        <div v-for="kpi in hero.kpis" :key="kpi.label" class="hero-kpi">
           <b :class="{ 'is-text': kpi.text }">{{ kpi.value }}</b>
           <span>{{ kpi.label }}</span>
         </div>
