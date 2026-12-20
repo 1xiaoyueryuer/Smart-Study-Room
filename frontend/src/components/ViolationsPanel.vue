@@ -31,7 +31,7 @@ defineExpose({ refresh })
 <template>
   <section id="violations" class="card">
     <div class="card-title-row"><h3>违规记录</h3><SButton size="sm" :loading="loading" @click="refresh">刷新</SButton></div>
-    <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="loading" @apply="pager.apply"/>
+    <RecordFilters v-model="filters" :config="{ fields, splitDates: true, disabled: loading }" @apply="pager.apply"/>
     <SBanner v-if="linkedError" type="error" title="暂时无法打开这条违规记录">
       <SButton size="sm" :disabled="loading" @click="refresh">重新查看</SButton>
     </SBanner>

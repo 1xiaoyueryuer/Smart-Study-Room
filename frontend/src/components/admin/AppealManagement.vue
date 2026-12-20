@@ -58,7 +58,7 @@ defineExpose({ loadList, openDetail })
   <section class="appeal-management">
     <section class="card">
       <div class="card-title-row"><h3>申诉待办</h3><SButton size="sm" :loading="loading" @click="loadList(true)">刷新</SButton></div>
-      <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="loading||reviewing||readPending" @apply="loadList(false)"/>
+      <RecordFilters v-model="filters" :config="{ fields, splitDates: true, disabled: loading||reviewing||readPending }" @apply="loadList(false)"/>
       <p v-if="loading" role="status">正在读取管理申诉列表…</p>
       <SBanner v-else-if="error" type="error" :title="error"><SButton @click="loadList">重试查询</SButton></SBanner>
       <div class="record-box">

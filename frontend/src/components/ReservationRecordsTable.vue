@@ -21,7 +21,7 @@ defineEmits(['refresh', 'update:filters', 'apply', 'page'])
       <h3>预约与使用记录</h3>
       <SButton size="sm" :disabled="records.loading||actions.busyId!==null" @click="$emit('refresh')">刷新</SButton>
     </div>
-    <RecordFilters :model-value="records.filters" :fields="records.fields" split-dates :disabled="records.loading||actions.busyId!==null" @update:model-value="$emit('update:filters', $event)" @apply="$emit('apply')" />
+    <RecordFilters :model-value="records.filters" :config="{ fields: records.fields, splitDates: true, disabled: records.loading||actions.busyId!==null }" @update:model-value="$emit('update:filters', $event)" @apply="$emit('apply')" />
 
     <p v-if="records.loading" role="status">正在更新预约…</p>
     <SBanner v-if="records.error" type="error" :title="records.error"><SButton size="sm" :disabled="records.loading || actions.busyId !== null" @click="$emit('refresh')">重新加载预约</SButton></SBanner>

@@ -32,7 +32,7 @@ defineExpose({refresh:pager.refresh,open})
   <section class="admin-records">
     <section class="card">
       <div class="card-title-row"><h3>{{reservation?'预约与使用记录':'违规记录'}}</h3><SButton size="sm" :loading="loading" @click="pager.refresh()">刷新</SButton></div>
-      <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="loading" @apply="pager.apply"/>
+      <RecordFilters v-model="filters" :config="{ fields, splitDates: true, disabled: loading }" @apply="pager.apply"/>
       <SBanner v-if="optionErrors.rooms || optionErrors.users" type="warning" :title="[optionErrors.rooms, optionErrors.users].filter(Boolean).join('，')">
         <SButton size="sm" @click="loadFilterOptions">重试加载选项</SButton>
       </SBanner>

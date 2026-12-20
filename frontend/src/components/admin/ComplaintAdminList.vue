@@ -24,7 +24,7 @@ defineEmits(['update:filters', 'apply', 'refresh', 'load-options', 'page', 'open
     <div v-if="query.repairScope" class="level-tabs" role="tablist" aria-label="报修级别">
       <button v-for="level in [null,1,2,3,4,5]" :key="String(level)" type="button" :class="{active:query.filters.priority===level}" :aria-selected="query.filters.priority===level" @click="$emit('set-level', level)">{{ level ? level+'级' : '全部' }}</button>
     </div>
-    <RecordFilters :model-value="query.filters" :fields="query.fields" split-dates :disabled="status.busy||status.listLoading" @update:model-value="$emit('update:filters', $event)" @apply="$emit('apply')" />
+    <RecordFilters :model-value="query.filters" :config="{ fields: query.fields, splitDates: true, disabled: status.busy||status.listLoading }" @update:model-value="$emit('update:filters', $event)" @apply="$emit('apply')" />
     <SBanner v-if="query.optionsError" type="warning" title="自习室和校园账号选项加载失败">
       <SButton size="sm" @click="$emit('load-options')">重试加载选项</SButton>
     </SBanner>

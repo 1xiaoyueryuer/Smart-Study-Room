@@ -18,7 +18,7 @@ onMounted(refresh);onBeforeUnmount(pager.dispose)
 <template>
   <section id="appeals" class="card appeals-panel">
     <div class="card-title-row"><h3>本人申诉进度</h3><SButton size="sm" :loading="loading" @click="refresh">刷新</SButton></div>
-    <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="loading" @apply="pager.apply"/>
+    <RecordFilters v-model="filters" :config="{ fields, splitDates: true, disabled: loading }" @apply="pager.apply"/>
     <p v-if="loading" role="status">正在读取本人申诉…</p>
     <SBanner v-else-if="error" type="error" :title="error"><SButton size="sm" @click="refresh">重试查询</SButton></SBanner>
     <div class="record-box">

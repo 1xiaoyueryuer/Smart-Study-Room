@@ -38,7 +38,7 @@ defineExpose({loadList:refresh})
           <SButton size="sm" :loading="loading" @click="refresh">刷新</SButton>
         </div>
       </div>
-      <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="busy||loading" @apply="loadList({useApplied:false})" />
+      <RecordFilters v-model="filters" :config="{ fields, splitDates: true, disabled: busy||loading }" @apply="loadList({useApplied:false})" />
       <p v-if="loading" role="status">正在读取真实限制列表…</p>
       <SBanner v-if="error" type="error" :title="error">
         <SButton :disabled="submitting||unknown" @click="refresh">{{readPending?'重试读取已保存结果':'重试查询'}}</SButton>

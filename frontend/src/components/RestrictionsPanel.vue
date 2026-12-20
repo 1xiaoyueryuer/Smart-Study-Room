@@ -47,7 +47,7 @@ defineExpose({refresh})
     </div>
     <BookingRestrictionNotice v-if="eligibility && !eligibilityError && !eligibilityLoading && eligibility.active_restrictions.length" :records="eligibility.active_restrictions" :checked-at="eligibility.server_now" />
     <h4>限制记录</h4>
-    <RecordFilters v-model="filters" :fields="fields" :disabled="loading" split-dates @apply="pager.apply"/>
+    <RecordFilters v-model="filters" :config="{ fields, splitDates: true, disabled: loading }" @apply="pager.apply"/>
     <p v-if="loading" role="status">正在加载限制记录…</p>
     <SBanner v-if="error" type="error" :title="error"><SButton size="sm" @click="refresh">重新查询记录</SButton></SBanner>
     <div v-if="loaded" class="record-box">

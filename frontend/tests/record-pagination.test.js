@@ -54,7 +54,7 @@ test('Enter applies filters from an input while buttons keep their own keyboard 
  assert.doesNotMatch(source,/<form|type="submit"/);assert.match(source,/type="button"/)
  const events=[]
  const page=await component('../src/components/RecordFilters.vue',{},'applyOnEnter',{
-   defineProps:()=>({fields:[],modelValue:{}}),
+   defineProps:()=>({config:{fields:[]},modelValue:{}}),
    defineEmits:()=>event=>events.push(event)
  })
  const submit=tagName=>({target:{tagName},preventDefault(){},stopPropagation(){}})

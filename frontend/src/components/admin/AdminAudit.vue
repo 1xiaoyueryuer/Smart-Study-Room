@@ -22,7 +22,7 @@ defineExpose({ refresh: pager.refresh })
   <section class="audit-query">
     <section class="card">
       <h3>管理操作记录</h3>
-      <RecordFilters v-model="filters" :fields="fields" :disabled="loading" split-dates @apply="pager.apply"/>
+      <RecordFilters v-model="filters" :config="{ fields, splitDates: true, disabled: loading }" @apply="pager.apply"/>
       <SBanner v-if="error" type="error" :title="error"/>
       <p v-if="loading" role="status">正在读取操作记录…</p>
       <p v-if="snapshot && !items.length && !loading && !error">没有符合条件的操作记录。</p>
