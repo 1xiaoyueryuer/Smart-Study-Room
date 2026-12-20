@@ -21,9 +21,6 @@ function rows(record) {
 </script>
 <template>
   <RecordSummaryCard
-    :title="`申诉 #${record.id}`"
-    :status="appealStatuses[record.status] || record.status"
-    :status-tone="statusTones[record.status] || 'muted'"
-    :rows="rows(record)"
+    :card="{ title: `申诉 #${record.id}`, status: appealStatuses[record.status] || record.status, statusTone: statusTones[record.status] || 'muted', rows: rows(record) }"
   />
 </template>

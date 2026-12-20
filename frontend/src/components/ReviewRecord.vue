@@ -16,9 +16,6 @@ function rows(record) {
 </script>
 <template>
   <RecordSummaryCard
-    :title="`评价 #${record.id}`"
-    :status="record.hidden ? '已隐藏' : '公开'"
-    :status-tone="record.hidden ? 'warning' : 'success'"
-    :rows="rows(record)"
+    :card="{ title: `评价 #${record.id}`, status: record.hidden ? '已隐藏' : '公开', statusTone: record.hidden ? 'warning' : 'success', rows: rows(record) }"
   />
 </template>

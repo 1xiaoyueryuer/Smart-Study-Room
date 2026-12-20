@@ -47,10 +47,10 @@ async function renderSummaryCard(props) {
   })
   await module.evaluate()
   return ssr.renderToString(vue.createSSRApp({
-    props: ['title', 'status', 'statusTone', 'rows'],
+    props: ['card'],
     setup: () => scriptModule.namespace,
     ssrRender: module.namespace.ssrRender
-  }, props))
+  }, { card: props }))
 }
 
 test('shared summary card renders the title, status pill and label-value rows used by restriction and violation cards', async () => {
@@ -95,7 +95,7 @@ test('reservation summary rows use real reservation fields and keep usage record
   assert.equal(page.statusTones.checked_in, 'success')
   const source = await readFile(new URL('../src/components/ReservationRecord.vue', import.meta.url), 'utf8')
   assert.match(source, /<UsageRecordSummary :record="record\.usage_record" \/>/)
-  assert.match(source, /title="`预约 #\$\{record\.id\}`"/)
+  assert.match(source, /title: `预约 #\$\{record\.id\}`/)
   assert.match(source, /reservationStatuses\[record\.status\]/)
 })
 
@@ -121,8 +121,8 @@ test('review summary rows show reviewer identity, rating, content and room witho
   assert.equal(rows[4].value, '静阅自习室')
   const source = await readFile(new URL('../src/components/ReviewRecord.vue', import.meta.url), 'utf8')
   assert.doesNotMatch(source, /关联预约|更新时间|formatCampusDateTime/)
-  assert.match(source, /:status="record\.hidden \? '已隐藏' : '公开'"/)
-  assert.match(source, /:status-tone="record\.hidden \? 'warning' : 'success'"/)
+  assert.match(source, /:card="\{[\s\S]*?status: record\.hidden \? '已隐藏' : '公开'/)
+  assert.match(source, /:card="\{[\s\S]*?statusTone: record\.hidden \? 'warning' : 'success'/)
 })
 
 test('appeal summary rows show subject, linked violation, type, submitted time and description', async () => {

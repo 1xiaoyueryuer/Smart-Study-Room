@@ -22,7 +22,7 @@ defineEmits(['close', 'retry'])
     </div>
     <p v-if="content.loading" role="status">正在加载详情…</p>
     <SBanner v-if="content.error" type="error" title="暂时无法加载这条记录"><SButton size="sm" @click="$emit('retry')">重新加载详情</SButton></SBanner>
-    <ComplaintRecord v-if="content.detail && !content.loading" :record="content.detail" :target-progress="content.targetProgress" compact />
+    <ComplaintRecord v-if="content.detail && !content.loading" :record="content.detail" :view="{ targetProgress: content.targetProgress, compact: true }" />
     <SEmpty v-else-if="!content.loading && !content.error" description="选择一条记录查看处理进度" />
   </section>
 </template>

@@ -74,7 +74,7 @@ onBeforeUnmount(dispose)
         <SButton v-if="unknown" :loading="submitting" @click="retryUnknown">重试上次操作</SButton>
       </SBanner>
       <SBanner v-if="writeNotice" type="success" :title="writeNotice" />
-      <ComplaintRecord v-if="record && !loading" :record="record" :target-progress="targetClock.progress(record)" compact />
+      <ComplaintRecord v-if="record && !loading" :record="record" :view="{ targetProgress: targetClock.progress(record), compact: true }" />
       <section v-if="record && !loading" class="owner-visibility" aria-label="可见范围">
         <div class="visibility-heading">
           <div><h3>可见范围</h3><p class="muted">{{ visibilityLabels[visibilityDraft ? visibilityDraft.visibility : currentVisibility] }}</p></div>
