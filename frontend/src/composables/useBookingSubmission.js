@@ -67,12 +67,14 @@ export function useBookingSubmission({
       try {
         const minutes = validateWindowSlot(policy.value, attempt.date, attempt.start_time, attempt.end_time, attempt.window)
         await confirmDialog(h(ConfirmationSummary, {
-          roomName: attempt.room_name,
-          seatNo: attempt.seat_no,
-          date: attempt.date,
-          start: attempt.start_time,
-          end: attempt.end_time,
-          minutes
+          booking: {
+            roomName: attempt.room_name,
+            seatNo: attempt.seat_no,
+            date: attempt.date,
+            start: attempt.start_time,
+            end: attempt.end_time,
+            minutes
+          }
         }), '预约确认', { confirmButtonText: '确认预约', cancelButtonText: '再想想' })
       } catch (failure) {
         if (failure?.message) bookingError.value = failure.message
