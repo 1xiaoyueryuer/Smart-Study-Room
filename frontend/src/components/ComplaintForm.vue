@@ -136,14 +136,8 @@ onBeforeUnmount(dispose)
     </template>
     <template v-else>
       <ComplaintReceiptPanel
-        :receipt="receipt"
-        :record="record"
-        :reading="reading"
-        :read-error="readError"
-        :pending-checkin="pendingCheckin"
-        :context-id="context?.id"
-        :complaint-number="complaintNumber"
-        :complaint-statuses="complaintStatuses"
+        :result="{ receipt, record, reading, readError, pendingCheckin }"
+        :context="{ contextId: context?.id, complaintNumber, complaintStatuses }"
         @reload="refreshCreated"
         @reset="reset"
       />
