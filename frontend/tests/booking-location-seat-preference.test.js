@@ -64,9 +64,9 @@ test('3D read-only browsing shows all-day availability while preserving unavaila
 test('3D selector exposes preference ordering without obsolete time-segment controls', async () => {
   const source = await readFile(new URL('../src/components/seat3d/SeatExplorer.vue', import.meta.url), 'utf8')
   const scene = (await Promise.all(['../src/components/seat3d/SeatScene.vue','../src/composables/useSeatScene3D.js'].map(file => readFile(new URL(file, import.meta.url), 'utf8')))).join(' ')
-  assert.match(source, /rankSeatsByPreference\(props\.seats, props\.preferences\)/)
-  assert.match(source, /matchesSeatPreferences\(s, preferences\)/)
-  assert.match(source, /:preferences="preferences"/)
+  assert.match(source, /rankSeatsByPreference\(props\.roomData\.seats, props\.roomData\.preferences\)/)
+  assert.match(source, /matchesSeatPreferences\(s, roomData\.preferences\)/)
+  assert.match(source, /:preferences="roomData\.preferences"/)
   assert.match(scene, /model\.updateSelection\(props\.selectedId, props\.preferences, props\.browsingOnly\)/)
   assert.match(scene, /props\.selectionEnabled && seat\?\.status === 'available'/)
   assert.match(scene, /props\.selectionEnabled && !props\.blocked/)

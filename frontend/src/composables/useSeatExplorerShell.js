@@ -4,16 +4,16 @@ import { feedbackState } from '../components/ui/feedback'
 
 export function useSeatExplorerShell({ props, emit, panel, backdrop, content, snapshot, getSelected }) {
   const Scene = shallowRef(null), error = ref(''), ready = ref(false), closing = ref(false), opening = ref(true), view = ref('overview')
-  const canExperience = computed(() => ready.value && props.room?.enabled && !error.value && getSelected()?.status === 'available' && getSelected()?.matching_windows?.length > 0)
+  const canExperience = computed(() => ready.value && props.roomData.room?.enabled && !error.value && getSelected()?.status === 'available' && getSelected()?.matching_windows?.length > 0)
   watch(canExperience, valid => { if (!valid && view.value === 'firstPerson') view.value = 'overview' })
-  const busy = computed(() => props.loading || props.submitting || opening.value || closing.value || !!feedbackState.box)
+  const busy = computed(() => props.shell.loading || props.shell.submitting || opening.value || closing.value || !!feedbackState.box)
   let sceneLoadFrame = 0
   let animation, ctx, alive = true, restoreFocus, previousOverflow, originalVisibility, background, wasInert, clone
   const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
   // Measure the untransformed layout once; never fit/revert the live panel mid-animation.
   function originTransform() {
-    const source = props.origin.getBoundingClientRect()
+    const source = props.shell.origin.getBoundingClientRect()
     const width = panel.value.offsetWidth, height = panel.value.offsetHeight
     const overlay = panel.value.parentElement.getBoundingClientRect()
     return { x: source.left - (overlay.left + (overlay.width - width) / 2),
@@ -21,8 +21,8 @@ export function useSeatExplorerShell({ props, emit, panel, backdrop, content, sn
       scaleX: source.width / width, scaleY: source.height / height }
   }
   function refreshSnapshot() {
-    const width = props.origin.offsetWidth, height = props.origin.offsetHeight
-    clone = props.origin.cloneNode(true)
+    const width = props.shell.origin.offsetWidth, height = props.shell.origin.offsetHeight
+    clone = props.shell.origin.cloneNode(true)
     clone.removeAttribute('id'); clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'))
     // Preserve the source card's line wrapping and grid layout at both handoff points.
     Object.assign(clone.style, { width: `${width}px`, height: `${height}px`, maxWidth: 'none',
@@ -46,7 +46,7 @@ export function useSeatExplorerShell({ props, emit, panel, backdrop, content, sn
     })
   }
   function close(force = false) {
-    if (closing.value || (!force && props.submitting)) return
+    if (closing.value || (!force && props.shell.submitting)) return
     closing.value = true
     cancelAnimationFrame(sceneLoadFrame)
     gsap.set(panel.value, { willChange: 'transform' })
@@ -59,7 +59,7 @@ export function useSeatExplorerShell({ props, emit, panel, backdrop, content, sn
       gsap.to(content.value, { opacity: 0, duration: duration * .55 })
       gsap.to(snapshot.value, { autoAlpha: 1, duration: duration * .65 })
       gsap.to(backdrop.value, { opacity: 0, duration })
-      if (props.origin?.isConnected && !reduced()) {
+      if (props.shell.origin?.isConnected && !reduced()) {
         animation = gsap.to(panel.value, { ...originTransform(), duration, ease: 'power3.inOut', overwrite: 'auto', onComplete: () => emit('closed') })
       } else animation = gsap.to(panel.value, { opacity: 0, duration, onComplete: () => emit('closed') })
     })
@@ -99,13 +99,13 @@ export function useSeatExplorerShell({ props, emit, panel, backdrop, content, sn
     background = document.getElementById('app')
     wasInert = background?.inert
     if (background) background.inert = true
-    originalVisibility = props.origin.style.visibility
+    originalVisibility = props.shell.origin.style.visibility
     // Freeze layout dimensions while the visual shell travels between the two rectangles.
     const bounds = panel.value.getBoundingClientRect()
     panel.value.style.width = `${bounds.width}px`
     panel.value.style.height = `${bounds.height}px`
     refreshSnapshot()
-    props.origin.style.visibility = 'hidden'
+    props.shell.origin.style.visibility = 'hidden'
     ctx = gsap.context(() => {}, panel.value)
     ctx.add(() => {
       const duration = reduced() ? .12 : .55
@@ -129,7 +129,7 @@ export function useSeatExplorerShell({ props, emit, panel, backdrop, content, sn
     document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', resized)
     document.body.style.overflow = previousOverflow
     if (background) background.inert = wasInert
-    if (props.origin) props.origin.style.visibility = originalVisibility
+    if (props.shell.origin) props.shell.origin.style.visibility = originalVisibility
     restoreFocus?.isConnected && restoreFocus.focus({ preventScroll: true })
   })
 

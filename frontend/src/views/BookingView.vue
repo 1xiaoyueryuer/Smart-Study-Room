@@ -204,7 +204,12 @@ onMounted(async () => {
   <SDialog v-model="showRoomReviews" :title="selectedRoom ? `${selectedRoom.name} · 空间评价` : '空间评价'" width="560px">
     <RoomReviewsView v-if="selectedRoom" :key="selectedRoom.id" :room-id="selectedRoom.id" />
   </SDialog>
-  <SeatExplorer v-if="show3D" ref="explorer" :origin="seatCard" :room="room" :seats="seats" :preferences="preferences" :selected-id="selected?.id" :selected-window="selectedWindow" :date="date" :start="start" :end="end" :loading="loading" :submitting="submitting" :browsing-only="readOnlyBrowse" :submit-error="restricted ? '' : bookingError || policyError" :restriction-records="activeRestrictions" :eligibility-checked-at="eligibilityCheckedAt" :policy-ready="!!policy && !policyLoading && !queryDirty" :check-booking-result="checkBookingResult" :shortfall="shortfall" @select="onSeatClick" @submit="confirmBooking" @closed="show3D = false" />
+  <SeatExplorer v-if="show3D" ref="explorer"
+    :shell="{ origin: seatCard, loading, submitting }"
+    :room-data="{ room, seats, preferences, selectedId: selected?.id }"
+    :schedule="{ selectedWindow, date, start, end }"
+    :policy="{ browsingOnly: readOnlyBrowse, submitError: restricted ? '' : bookingError || policyError, restrictionRecords: activeRestrictions, eligibilityCheckedAt, policyReady: !!policy && !policyLoading && !queryDirty, checkBookingResult, shortfall }"
+    @select="onSeatClick" @submit="confirmBooking" @closed="show3D = false" />
 
   <!-- 座位悬浮提示 -->
   <Teleport to="body">

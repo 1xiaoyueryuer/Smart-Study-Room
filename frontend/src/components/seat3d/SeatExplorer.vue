@@ -6,27 +6,26 @@ import { matchesSeatPreferences, rankSeatsByPreference, seatState, stateLabels, 
 import { useSeatExplorerShell } from '../../composables/useSeatExplorerShell.js'
 
 const props = defineProps({
-  origin: Object, room: Object, seats: Array, preferences: Array, selectedId: Number,
-  selectedWindow: Object, date: String, start: String, end: String, loading: Boolean,
-  submitting: Boolean, browsingOnly: Boolean, submitError: String,
-  restrictionRecords: { type: Array, default: () => [] }, eligibilityCheckedAt: String,
-  policyReady: Boolean, shortfall: String, checkBookingResult: Boolean
+  shell: { type: Object, required: true },
+  roomData: { type: Object, required: true },
+  schedule: { type: Object, required: true },
+  policy: { type: Object, required: true }
 })
 const emit = defineEmits(['select', 'update:start', 'update:end', 'submit', 'closed'])
 const panel = ref(null), backdrop = ref(null), content = ref(null), snapshot = ref(null)
-const selected = computed(() => props.seats.find(s => s.id === props.selectedId))
-const rankedSeats = computed(() => rankSeatsByPreference(props.seats, props.preferences))
+const selected = computed(() => props.roomData.seats.find(s => s.id === props.roomData.selectedId))
+const rankedSeats = computed(() => rankSeatsByPreference(props.roomData.seats, props.roomData.preferences))
 const legendLabels = computed(() => ({
   ...stateLabels,
-  available: props.browsingOnly ? '当天有空档' : stateLabels.available,
-  no_window: props.browsingOnly ? '当天无空档' : stateLabels.no_window,
+  available: props.policy.browsingOnly ? '当天有空档' : stateLabels.available,
+  no_window: props.policy.browsingOnly ? '当天无空档' : stateLabels.no_window,
 }))
 const sceneRef = ref(null)
 const { Scene,error,ready,view,canExperience,busy,close }=useSeatExplorerShell({
   props,emit,panel,backdrop,content,snapshot,getSelected:()=>selected.value
 })
 defineExpose({ close: () => close(true) })
-function chooseFromList(e) { const s = props.seats.find(s => String(s.id) === e.target.value); if (s) emit('select', s) }
+function chooseFromList(e) { const s = props.roomData.seats.find(s => String(s.id) === e.target.value); if (s) emit('select', s) }
 </script>
 
 <template>
@@ -38,10 +37,10 @@ function chooseFromList(e) { const s = props.seats.find(s => String(s.id) === e.
         <div ref="content" class="explorer-content">
           <header class="explorer-head">
             <div>
-              <h3 id="explorer-title">{{ room?.name || '自习室' }} <span>{{ browsingOnly ? '3D 浏览' : '3D 选座' }}</span></h3>
-              <p>{{ date }}<template v-if="selectedWindow"> · {{ start }}–{{ end }}</template></p>
+              <h3 id="explorer-title">{{ roomData.room?.name || '自习室' }} <span>{{ policy.browsingOnly ? '3D 浏览' : '3D 选座' }}</span></h3>
+              <p>{{ schedule.date }}<template v-if="schedule.selectedWindow"> · {{ schedule.start }}–{{ schedule.end }}</template></p>
             </div>
-            <button class="explorer-close" aria-label="关闭 3D 选座" :disabled="submitting" @click="close()">×</button>
+            <button class="explorer-close" aria-label="关闭 3D 选座" :disabled="shell.submitting" @click="close()">×</button>
           </header>
           <div class="explorer-toolbar">
             <div class="view-switch" aria-label="切换视角">
@@ -51,30 +50,30 @@ function chooseFromList(e) { const s = props.seats.find(s => String(s.id) === e.
             </div>
             <div class="explorer-legend"><span v-for="(label, state) in Object.fromEntries(Object.entries(legendLabels).filter(([state]) => state !== 'occupied'))" :key="state"><i :style="{ background: stateColors[state] }" />{{ label }}</span></div>
           </div>
-          <div class="explorer-stage" :aria-busy="!ready || loading">
-            <component :is="Scene" v-if="Scene && !error && room" ref="sceneRef" :room="room" :seats="seats" :preferences="preferences" :selected-id="selectedId" :view="view" :blocked="busy || !room?.enabled" :selection-enabled="!browsingOnly && !loading && !submitting" :browsing-only="browsingOnly" @select="emit('select', $event)" @ready="ready = true" @error="error = $event" @manual-view="view = ''" @exit-first-person="view = 'overview'" />
-            <div v-if="error || !ready || loading" class="scene-message">
-              <strong role="status">{{ error ? '暂时无法显示 3D' : loading ? '正在更新座位…' : '正在加载 3D…' }}</strong>
+          <div class="explorer-stage" :aria-busy="!ready || shell.loading">
+            <component :is="Scene" v-if="Scene && !error && roomData.room" ref="sceneRef" :room="roomData.room" :seats="roomData.seats" :preferences="roomData.preferences" :selected-id="roomData.selectedId" :view="view" :blocked="busy || !roomData.room?.enabled" :selection-enabled="!policy.browsingOnly && !shell.loading && !shell.submitting" :browsing-only="policy.browsingOnly" @select="emit('select', $event)" @ready="ready = true" @error="error = $event" @manual-view="view = ''" @exit-first-person="view = 'overview'" />
+            <div v-if="error || !ready || shell.loading" class="scene-message">
+              <strong role="status">{{ error ? '暂时无法显示 3D' : shell.loading ? '正在更新座位…' : '正在加载 3D…' }}</strong>
               <SButton v-if="error" @click="close()">返回座位平面图</SButton>
             </div>
             <div v-if="ready && !error && view === 'firstPerson'" class="seated-tools"><span aria-live="polite">正在体验 {{ selected?.seat_no }}</span><button :disabled="busy" @click="sceneRef?.resetLook()">回正视线</button></div>
             <div v-if="ready && !error" class="scene-hint">
-              <template v-if="browsingOnly">拖动旋转 · 滚轮 / 双指缩放<span v-if="!restrictionRecords.length"> · 填写预约条件后可选座</span></template>
+              <template v-if="policy.browsingOnly">拖动旋转 · 滚轮 / 双指缩放<span v-if="!policy.restrictionRecords.length"> · 填写预约条件后可选座</span></template>
               <template v-else-if="view === 'firstPerson'">拖动 / 方向键环视 · 点击总览退出体验</template>
               <template v-else>拖动旋转 · 滚轮 / 双指缩放 · 点击桌椅选座</template>
             </div>
           </div>
-          <p v-if="shortfall" role="status" class="explorer-shortfall">{{ shortfall }}</p>
-          <div v-if="submitError" class="explorer-submit-error">
-            <span role="alert">{{ submitError }}</span>
-            <RouterLink v-if="checkBookingResult" :to="{ name: 'mine' }">查看我的预约</RouterLink>
+          <p v-if="policy.shortfall" role="status" class="explorer-shortfall">{{ policy.shortfall }}</p>
+          <div v-if="policy.submitError" class="explorer-submit-error">
+            <span role="alert">{{ policy.submitError }}</span>
+            <RouterLink v-if="policy.checkBookingResult" :to="{ name: 'mine' }">查看我的预约</RouterLink>
           </div>
-          <BookingRestrictionNotice v-if="restrictionRecords.length" class="explorer-restrictions" :records="restrictionRecords" :checked-at="eligibilityCheckedAt" />
+          <BookingRestrictionNotice v-if="policy.restrictionRecords.length" class="explorer-restrictions" :records="policy.restrictionRecords" :checked-at="policy.eligibilityCheckedAt" />
           <footer class="explorer-footer">
-            <label class="seat-list"><span class="sr-only">按编号选择座位</span><select :value="selectedId ?? ''" :disabled="busy || !!error || browsingOnly" @change="chooseFromList"><option value="" disabled>按编号选座</option><option v-for="s in rankedSeats" :key="s.id" :value="s.id" :disabled="browsingOnly || s.status !== 'available' || !s.matching_windows?.length">{{ s.seat_no }} · {{ legendLabels[seatState(s, selectedId, preferences, browsingOnly)] }}{{ matchesSeatPreferences(s, preferences) ? ' · 偏好' : '' }}</option></select></label>
+            <label class="seat-list"><span class="sr-only">按编号选择座位</span><select :value="roomData.selectedId ?? ''" :disabled="busy || !!error || policy.browsingOnly" @change="chooseFromList"><option value="" disabled>按编号选座</option><option v-for="s in rankedSeats" :key="s.id" :value="s.id" :disabled="policy.browsingOnly || s.status !== 'available' || !s.matching_windows?.length">{{ s.seat_no }} · {{ legendLabels[seatState(s, roomData.selectedId, roomData.preferences, policy.browsingOnly)] }}{{ matchesSeatPreferences(s, roomData.preferences) ? ' · 偏好' : '' }}</option></select></label>
             <div>
-              <SButton variant="primary" size="lg" :disabled="!policyReady || !room?.enabled || !selected || !selectedWindow || busy || !!error || !!restrictionRecords.length" :loading="submitting" :aria-describedby="restrictionRecords.length ? 'explorer-disabled-reason' : undefined" @click="emit('submit')">提交预约</SButton>
-              <p v-if="restrictionRecords.length" id="explorer-disabled-reason" class="explorer-disabled-reason">预约暂停期间无法提交。</p>
+              <SButton variant="primary" size="lg" :disabled="!policy.policyReady || !roomData.room?.enabled || !selected || !schedule.selectedWindow || busy || !!error || !!policy.restrictionRecords.length" :loading="shell.submitting" :aria-describedby="policy.restrictionRecords.length ? 'explorer-disabled-reason' : undefined" @click="emit('submit')">提交预约</SButton>
+              <p v-if="policy.restrictionRecords.length" id="explorer-disabled-reason" class="explorer-disabled-reason">预约暂停期间无法提交。</p>
             </div>
           </footer>
         </div>
