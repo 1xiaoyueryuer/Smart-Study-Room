@@ -12,18 +12,13 @@ import RemindersPanel from './RemindersPanel.vue'
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
 
 const props = defineProps({
-  tabs: { type: Array, default: () => [] },
-  activeTab: { type: String, default: 'restrictions' },
-  mountedTabs: { type: Object, default: () => new Set(['restrictions']) },
-  creditLogs: { type: Array, default: () => [] },
-  overview: { type: Object, default: null },
-  creditLoading: Boolean,
-  creditError: { type: String, default: '' }
+  tabState: { type: Object, required: true },
+  credit: { type: Object, required: true }
 })
 defineEmits(['select-tab', 'refresh-credit'])
 
 const restrictionsPanel = ref(null)
-const creditItems = computed(() => props.creditLogs)
+const creditItems = computed(() => props.credit.logs)
 const { page, pages, pageItems } = usePagination(creditItems, null)
 function refresh() {
   return restrictionsPanel.value?.refresh()
@@ -34,22 +29,22 @@ defineExpose({ refresh })
 <template>
   <div class="split-right profile-records">
     <nav class="profile-tabs" role="tablist" aria-label="本人记录">
-      <button v-for="tab in tabs" :key="tab.key" type="button" role="tab" :aria-selected="activeTab===tab.key" :class="{active:activeTab===tab.key}" :title="tab.title" @click="$emit('select-tab', tab.key)">{{tab.label}}</button>
+      <button v-for="tab in tabState.tabs" :key="tab.key" type="button" role="tab" :aria-selected="tabState.activeTab===tab.key" :class="{active:tabState.activeTab===tab.key}" :title="tab.title" @click="$emit('select-tab', tab.key)">{{tab.label}}</button>
     </nav>
-    <RestrictionsPanel v-if="mountedTabs.has('restrictions')" v-show="activeTab==='restrictions'" ref="restrictionsPanel" />
-    <ViolationsPanel v-if="mountedTabs.has('violations')" v-show="activeTab==='violations'" />
-    <AppealsPanel v-if="mountedTabs.has('appeals')" v-show="activeTab==='appeals'" />
-    <RemindersPanel v-if="mountedTabs.has('reminders')" v-show="activeTab==='reminders'" />
-    <section v-if="mountedTabs.has('credit')" v-show="activeTab==='credit'" class="card">
+    <RestrictionsPanel v-if="tabState.mountedTabs.has('restrictions')" v-show="tabState.activeTab==='restrictions'" ref="restrictionsPanel" />
+    <ViolationsPanel v-if="tabState.mountedTabs.has('violations')" v-show="tabState.activeTab==='violations'" />
+    <AppealsPanel v-if="tabState.mountedTabs.has('appeals')" v-show="tabState.activeTab==='appeals'" />
+    <RemindersPanel v-if="tabState.mountedTabs.has('reminders')" v-show="tabState.activeTab==='reminders'" />
+    <section v-if="tabState.mountedTabs.has('credit')" v-show="tabState.activeTab==='credit'" class="card">
       <div class="card-title-row">
         <h3>信誉分变动记录</h3>
-        <SButton v-if="!creditError" size="sm" :loading="creditLoading" @click="$emit('refresh-credit')">刷新</SButton>
+        <SButton v-if="!credit.error" size="sm" :loading="credit.loading" @click="$emit('refresh-credit')">刷新</SButton>
       </div>
-      <p v-if="creditLoading" role="status">正在加载信誉分记录…</p>
-      <SBanner v-else-if="creditError" type="error" title="暂时无法加载信誉分记录">
+      <p v-if="credit.loading" role="status">正在加载信誉分记录…</p>
+      <SBanner v-else-if="credit.error" type="error" title="暂时无法加载信誉分记录">
         <SButton size="sm" @click="$emit('refresh-credit')">重新加载</SButton>
       </SBanner>
-      <div v-if="creditLogs.length" v-list-motion="pageItems.map(row => row.recordKey).join()" class="table-wrap">
+      <div v-if="credit.logs.length" v-list-motion="pageItems.map(row => row.recordKey).join()" class="table-wrap">
         <div class="table-scroll" tabindex="0" aria-label="信誉分变动记录，可左右滑动">
           <table class="table credit-table">
             <thead>
@@ -77,8 +72,8 @@ defineExpose({ refresh })
           </table>
         </div>
       </div>
-      <SEmpty v-else-if="!creditLoading && !creditError && overview" description="尚无信誉分变动记录" />
-      <SPagination v-model="page" :pages="pages" :total="creditLogs.length" />
+      <SEmpty v-else-if="!credit.loading && !credit.error && credit.overview" description="尚无信誉分变动记录" />
+      <SPagination v-model="page" :pages="pages" :total="credit.logs.length" />
     </section>
   </div>
 </template>

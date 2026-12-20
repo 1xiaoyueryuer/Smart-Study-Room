@@ -99,13 +99,8 @@ watch(() => route.fullPath, () => { syncRouteHash() }, { immediate: true })
     <ProfileRecordsPanel
       v-if="auth.isOrdinary"
       ref="recordsPanel"
-      :tabs="profileTabs"
-      :active-tab="profileTab"
-      :mounted-tabs="mountedProfileTabs"
-      :credit-logs="creditLogs"
-      :overview="overview"
-      :credit-loading="creditLoading"
-      :credit-error="creditError"
+      :tab-state="{ tabs: profileTabs, activeTab: profileTab, mountedTabs: mountedProfileTabs }"
+      :credit="{ logs: creditLogs, overview, loading: creditLoading, error: creditError }"
       @select-tab="selectProfileTab"
       @refresh-credit="loadCredit()"
     />
