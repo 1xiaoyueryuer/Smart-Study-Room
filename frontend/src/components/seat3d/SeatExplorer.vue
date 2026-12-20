@@ -71,7 +71,7 @@ function chooseFromList(e) { const s = props.roomData.seats.find(s => String(s.i
           <BookingRestrictionNotice v-if="policy.restrictionRecords.length" class="explorer-restrictions" :records="policy.restrictionRecords" :checked-at="policy.eligibilityCheckedAt" />
           <footer class="explorer-footer">
             <label class="seat-list"><span class="sr-only">按编号选择座位</span><select :value="roomData.selectedId ?? ''" :disabled="busy || !!error || policy.browsingOnly" @change="chooseFromList"><option value="" disabled>按编号选座</option><option v-for="s in rankedSeats" :key="s.id" :value="s.id" :disabled="policy.browsingOnly || s.status !== 'available' || !s.matching_windows?.length">{{ s.seat_no }} · {{ legendLabels[seatState(s, roomData.selectedId, roomData.preferences, policy.browsingOnly)] }}{{ matchesSeatPreferences(s, roomData.preferences) ? ' · 偏好' : '' }}</option></select></label>
-            <div>
+            <div class="explorer-submit-group">
               <SButton variant="primary" size="lg" :disabled="!policy.policyReady || !roomData.room?.enabled || !selected || !schedule.selectedWindow || busy || !!error || !!policy.restrictionRecords.length" :loading="shell.submitting" :aria-describedby="policy.restrictionRecords.length ? 'explorer-disabled-reason' : undefined" @click="emit('submit')">提交预约</SButton>
               <p v-if="policy.restrictionRecords.length" id="explorer-disabled-reason" class="explorer-disabled-reason">预约暂停期间无法提交。</p>
             </div>
@@ -84,8 +84,9 @@ function chooseFromList(e) { const s = props.roomData.seats.find(s => String(s.i
 
 <style scoped>
 .explorer-shortfall { color: var(--amber-strong); padding: 8px 20px; font-size: var(--fs-caption); }
-.explorer-restrictions { margin: 0 20px 8px; max-height: 165px; overflow: auto; }
-.explorer-disabled-reason { margin: 5px 0 0; font-size: var(--fs-caption); }
+.explorer-restrictions { margin: 12px 20px 8px; max-height: 165px; overflow: auto; }
+.explorer-submit-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.explorer-disabled-reason { margin: 0; font-size: var(--fs-caption); }
 .explorer-submit-error { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--red-strong); padding: 10px 20px; font-size: var(--fs-caption); }
 .seat-explorer { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; }
 .explorer-backdrop { position: absolute; inset: 0; background: rgb(20 29 43 / 35%); }
