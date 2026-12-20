@@ -122,8 +122,10 @@ onBeforeUnmount(dispose)
           :options="{ disabled: locked || uploading, confirmLabel: '确认公开并提交' }"
           @update:visibility="selectedVisibility = $event" @confirm="confirmSubmission" />
         <p v-if="type==='service'&&serviceKind==='other'&&currentPhotos.length" class="muted">移除已选照片后即可提交此类求助。</p>
-        <EvidenceUploadQueue v-if="type==='occupation'||serviceKind==='facility'||items.length" :items="items" :disabled="locked" :upload-disabled="type==='service'&&serviceKind==='other'" :uploading="uploading"
-          complaint-privacy :campus-photo-selection="visibility === 'campus'" @select="selectFiles" @retry="uploadItem" @remove="removeItem">
+        <EvidenceUploadQueue v-if="type==='occupation'||serviceKind==='facility'||items.length"
+          :queue="{ items, disabled: locked, uploading, uploadDisabled: type==='service'&&serviceKind==='other' }"
+          :policy="{ complaintPrivacy: true, campusPhotoSelection: visibility === 'campus' }"
+          @select="selectFiles" @retry="uploadItem" @remove="removeItem">
           <template #photo-visibility="{ item, index }">
             <SCheckbox v-if="visibility === 'campus' && item.phase === 'uploaded'" class="public-photo-choice"
               :model-value="selectedPublicPhotoIds.includes(item.metadata.id)" :disabled="locked || uploading"

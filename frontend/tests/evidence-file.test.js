@@ -284,13 +284,13 @@ test('photo card shows a preview and recovery actions without exposing attachmen
   })
   await module.evaluate()
   const file = Object.assign(new Blob(['png'], { type: 'image/png' }), { name: 'ORIGINAL_FILENAME.png' })
-  const props = { items: [{
+  const props = { queue: { items: [{
     key: 'photo',
     phase: 'expired',
     file,
     validated: true,
     metadata: { display_name: 'material-identifier.png', size_bytes: 123456, width: 987, height: 654, expires_at: '2099-01-01' }
-  }] }
+  }] }, policy: {} }
   const html = await ssr.renderToString(vue.createSSRApp(module.namespace.default, props))
   assert.match(html, /预览照片 1/)
   assert.match(html, /<img src="blob:evidence-1"/)

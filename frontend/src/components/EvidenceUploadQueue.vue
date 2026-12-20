@@ -5,12 +5,8 @@ import SDialog from './ui/SDialog.vue'
 import { useEvidenceThumbnails } from '../composables/useEvidenceThumbnails.js'
 
 const props = defineProps({
-  items: { type: Array, required: true },
-  disabled: Boolean,
-  uploading: Boolean,
-  uploadDisabled: Boolean,
-  complaintPrivacy: Boolean,
-  campusPhotoSelection: Boolean
+  queue: { type: Object, required: true },
+  policy: { type: Object, required: true }
 })
 const emit = defineEmits(['select', 'retry', 'remove'])
 const input = ref(null)
@@ -18,7 +14,7 @@ const {
   previewKey,thumbnails,previewIndex,previewUrl,statuses,
   openPicker,select,replaceOrRetry
 }=useEvidenceThumbnails({
-  props,emit,getInput:()=>input.value,urlApi:URL,blobClass:Blob
+  items:()=>props.queue.items,emit,getInput:()=>input.value,urlApi:URL,blobClass:Blob
 })
 </script>
 
@@ -26,18 +22,18 @@ const {
   <section class="evidence-queue">
     <div class="evidence-heading">
       <h3>可选照片（最多 3 张）</h3>
-      <span class="muted">{{ campusPhotoSelection ? '所选公开照片对校园用户可见' : complaintPrivacy ? '仅你和受理管理员可见' : '仅你和管理员可见' }}</span>
+      <span class="muted">{{ policy.campusPhotoSelection ? '所选公开照片对校园用户可见' : policy.complaintPrivacy ? '仅你和受理管理员可见' : '仅你和管理员可见' }}</span>
     </div>
     <input
       ref="input"
       type="file"
       accept="image/png,image/jpeg"
       hidden
-      :disabled="disabled || uploading || uploadDisabled"
+      :disabled="queue.disabled || queue.uploading || queue.uploadDisabled"
       @change="select"
     />
     <div class="evidence-grid">
-      <article v-for="(item, index) in items" :key="item.key" class="photo-card">
+      <article v-for="(item, index) in queue.items" :key="item.key" class="photo-card">
         <SButton
           v-if="thumbnails.has(item.key)"
           class="photo-thumb"
@@ -59,16 +55,16 @@ const {
             v-if="item.phase === 'uploaded' || item.phase === 'error' || item.phase === 'expired'"
             size="sm"
             variant="ghost"
-            :disabled="disabled || uploading || uploadDisabled"
+            :disabled="queue.disabled || queue.uploading || queue.uploadDisabled"
             @click="replaceOrRetry(item)"
           >{{ item.phase === 'uploaded' ? '替换' : '重新上传' }}</SButton>
-          <SButton size="sm" variant="ghost" :disabled="disabled || uploading" @click="emit('remove', item)">移除</SButton>
+          <SButton size="sm" variant="ghost" :disabled="queue.disabled || queue.uploading" @click="emit('remove', item)">移除</SButton>
         </div>
       </article>
       <SButton
-        v-if="items.length < 3 && !uploadDisabled"
+        v-if="queue.items.length < 3 && !queue.uploadDisabled"
         class="photo-add"
-        :disabled="disabled || uploading"
+        :disabled="queue.disabled || queue.uploading"
         @click="openPicker()"
       ><span aria-hidden="true">＋</span>添加照片</SButton>
     </div>

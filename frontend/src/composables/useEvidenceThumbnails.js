@@ -1,10 +1,10 @@
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
 
-export function useEvidenceThumbnails({ props, emit, getInput, urlApi, blobClass }) {
+export function useEvidenceThumbnails({ items, emit, getInput, urlApi, blobClass }) {
   const replacement = shallowRef(null)
   const previewKey = ref(null)
   const thumbnails = shallowRef(new Map())
-  const previewIndex = computed(() => props.items.findIndex(item => item.key === previewKey.value))
+  const previewIndex = computed(() => items().findIndex(item => item.key === previewKey.value))
   const previewUrl = computed(() => thumbnails.value.get(previewKey.value)?.url)
   const statuses = {
     queued: '上传中',
@@ -14,7 +14,7 @@ export function useEvidenceThumbnails({ props, emit, getInput, urlApi, blobClass
     expired: '已失效'
   }
 
-  watch(() => props.items.map(({ key, file, validated }) => ({ key, file, validated })), entries => {
+  watch(() => items().map(({ key, file, validated }) => ({ key, file, validated })), entries => {
     const previous = thumbnails.value
     const next = new Map()
     for (const { key, file, validated } of entries) {
