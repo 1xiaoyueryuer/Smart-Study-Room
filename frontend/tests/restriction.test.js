@@ -3,6 +3,7 @@ import * as reviewManagement from '../src/composables/reviewManagement.js'
 import * as restrictionManagementLogic from '../src/composables/useRestrictionManagement.js'
 import * as notificationsCenterLogic from '../src/composables/useNotificationsCenter.js'
 import * as restrictionsPanelLogic from '../src/composables/useRestrictionsPanel.js'
+import * as restrictionRecordLogic from '../src/composables/restrictionRecord.js'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
@@ -104,7 +105,7 @@ const sources=()=>[
 const automatic=(extra={})=>record({id:92,source:'automatic',creator_display_name:null,verification_source:'system_rolling_violations',automatic_evaluation:{evaluated_at:'2026-10-31T08:01+08:00',window_start:'2026-10-01T08:01+08:00',window_end:'2026-10-31T08:01+08:00',window_start_inclusive:true,window_end_inclusive:true,threshold:3,duration_hours:168,source_violations:sources()},...extra})
 async function renderRestriction(recordValue, collapseDetails = false, summaryOnly = false){
   const source=await readFile(new URL('../src/components/RestrictionRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),context=vm.createContext({defineProps:()=>({record:recordValue,summaryOnly})}),scriptModule=new vm.SourceTextModule(descriptor.scriptSetup.content+'\nexport {restrictionStatuses,violationLabels,restrictionSources,durationText,completeEvaluation,formatCampusDateTime}',{context})
-  await scriptModule.link(specifier=>{const values=specifier.endsWith('/campusDateTime.js')?{formatCampusDateTime}:specifier.endsWith('/recordLabels.js')?{violationLabels}:{restrictionStatuses};return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await scriptModule.evaluate()
+  await scriptModule.link(specifier=>{const values=specifier.endsWith('/campusDateTime.js')?{formatCampusDateTime}:specifier.endsWith('/recordLabels.js')?{violationLabels}:specifier.endsWith('/restrictionRecord.js')?restrictionRecordLogic:{restrictionStatuses};return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await scriptModule.evaluate()
   const compiled=compileTemplate({source:descriptor.template.content,filename:'RestrictionRecord.vue',id:'s20record',ssr:true,ssrCssVars:[]}),module=new vm.SourceTextModule(compiled.code,{context});await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return ssr.renderToString(vue.createSSRApp({props:['record','collapseDetails','summaryOnly'],setup:()=>scriptModule.namespace,ssrRender:module.namespace.ssrRender},{record:recordValue,collapseDetails,summaryOnly}))
 }
 test('collapsible restrictions show the reason and both dates before the closed details', async () => {
