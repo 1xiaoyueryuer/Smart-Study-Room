@@ -8,18 +8,9 @@ import { formatCampusDateTime } from '../composables/campusDateTime.js'
 import { notificationContent, restrictionNoticeOf } from '../composables/notificationPage.js'
 
 defineProps({
-  categories: { type: Array, default: () => [] },
-  category: { type: String, default: 'all' },
-  unreadCount: { type: Number, default: 0 },
-  busy: Boolean,
-  loading: Boolean,
-  visibleItems: { type: Array, default: () => [] },
-  selected: { type: Object, default: null },
-  error: { type: String, default: '' },
-  typeMeta: { type: Object, required: true },
-  snapshot: { type: Object, default: null },
-  snapshotQuery: { type: Object, default: null },
-  currentCategoryLoaded: Boolean
+  list: { type: Object, required: true },
+  presentation: { type: Object, required: true },
+  paging: { type: Object, required: true }
 })
 defineEmits(['select-category', 'select-item', 'reload', 'page'])
 </script>
@@ -27,15 +18,15 @@ defineEmits(['select-category', 'select-item', 'reload', 'page'])
 <template>
   <section class="card notif-list-panel">
     <nav class="notif-tabs" aria-label="消息分类">
-      <button v-for="tab in categories" :key="tab.key" type="button" :class="{active: category===tab.key}" :disabled="busy" :title="tab.title || tab.label" @click="$emit('select-category', tab.key)">
-        {{ tab.label }}<span v-if="tab.key==='unread'&&unreadCount" class="tab-count">{{ unreadCount }}</span>
+      <button v-for="tab in list.categories" :key="tab.key" type="button" :class="{active: list.category===tab.key}" :disabled="list.busy" :title="tab.title || tab.label" @click="$emit('select-category', tab.key)">
+        {{ tab.label }}<span v-if="tab.key==='unread'&&list.unreadCount" class="tab-count">{{ list.unreadCount }}</span>
       </button>
     </nav>
-    <p v-if="loading" role="status">正在加载消息…</p>
+    <p v-if="list.loading" role="status">正在加载消息…</p>
     <ul v-else class="msg-list">
-      <li v-for="item in visibleItems" :key="item.id">
-        <button type="button" class="msg-entry" :class="{active: selected?.id===item.id, unread: !item.is_read}" @click="$emit('select-item', item)">
-          <span class="msg-icon" :style="{background:typeMeta[item.type]?.bg||'var(--surface-3)',color:typeMeta[item.type]?.color||'var(--text-2)'}"><AppIcon name="notification-empty" :size="18"/></span>
+      <li v-for="item in list.visibleItems" :key="item.id">
+        <button type="button" class="msg-entry" :class="{active: list.selected?.id===item.id, unread: !item.is_read}" @click="$emit('select-item', item)">
+          <span class="msg-icon" :style="{background:presentation.typeMeta[item.type]?.bg||'var(--surface-3)',color:presentation.typeMeta[item.type]?.color||'var(--text-2)'}"><AppIcon name="notification-empty" :size="18"/></span>
           <span class="msg-copy">
             <b>{{ item.title }}</b>
             <small>{{ restrictionNoticeOf(item)?.reason || notificationContent(item) }}</small>
@@ -44,9 +35,9 @@ defineEmits(['select-category', 'select-item', 'reload', 'page'])
         </button>
       </li>
     </ul>
-    <SEmpty v-if="!loading && !visibleItems.length && !error" icon="inbox" description="该分类暂无消息"/>
-    <SBanner v-if="error" type="error" title="暂时无法加载消息"><SButton size="sm" :disabled="busy" @click="$emit('reload')">重新加载消息</SButton></SBanner>
-    <RecordPageControls v-if="currentCategoryLoaded" :snapshot="snapshot" :query="snapshotQuery" :fields="[]" :disabled="busy||loading" @page="$emit('page', $event)"/>
+    <SEmpty v-if="!list.loading && !list.visibleItems.length && !list.error" icon="inbox" description="该分类暂无消息"/>
+    <SBanner v-if="list.error" type="error" title="暂时无法加载消息"><SButton size="sm" :disabled="list.busy" @click="$emit('reload')">重新加载消息</SButton></SBanner>
+    <RecordPageControls v-if="list.currentCategoryLoaded" :snapshot="paging.snapshot" :query="paging.snapshotQuery" :fields="[]" :disabled="list.busy||list.loading" @page="$emit('page', $event)"/>
   </section>
 </template>
 

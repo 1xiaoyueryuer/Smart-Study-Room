@@ -47,18 +47,9 @@ onBeforeUnmount(()=>{dispose()})
 
     <div class="notif-workbench">
       <NotificationListPanel
-        :categories="categories"
-        :category="category"
-        :unread-count="unreadCount"
-        :busy="busy"
-        :loading="loading"
-        :visible-items="visibleItems"
-        :selected="selected"
-        :error="error"
-        :type-meta="typeMeta"
-        :snapshot="snapshot"
-        :snapshot-query="snapshotQuery"
-        :current-category-loaded="currentCategoryLoaded"
+        :list="{ categories, category, unreadCount, busy, loading, visibleItems, selected, error, currentCategoryLoaded }"
+        :presentation="{ typeMeta }"
+        :paging="{ snapshot, snapshotQuery }"
         @select-category="selectCategory"
         @select-item="selectItem"
         @reload="refreshMessages()"
