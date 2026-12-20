@@ -49,13 +49,7 @@ function logout() {
         </button>
 
         <UserMenu
-          :display-name="account.displayName"
-          :avatar-text="account.avatarText"
-          :avatar-data="account.avatarData"
-          :user-links="account.userLinks"
-          :role-label="account.roleLabel"
-          :theme-mode="account.themeMode"
-          :route-key="account.routeKey"
+          :account="account"
           @navigate="navigate"
           @logout="logout"
           @theme="$emit('theme', $event)"

@@ -4,13 +4,7 @@ import AppIcon from './AppIcon.vue'
 import { useUserMenu } from '../composables/useUserMenu.js'
 
 const props = defineProps({
-  displayName: { type: String, default: '' },
-  avatarText: { type: String, default: '?' },
-  avatarData: { type: String, default: '' },
-  userLinks: { type: Array, required: true },
-  roleLabel: { type: String, default: '' },
-  themeMode: { type: String, default: 'light' },
-  routeKey: { type: String, default: '' }
+  account: { type: Object, required: true }
 })
 const emit = defineEmits(['navigate', 'logout', 'theme'])
 
@@ -18,7 +12,7 @@ const userMenuRef = ref(null)
 const { userMenuOpen,navigate,logout,onDocumentClick,onKeydown,close }=useUserMenu({
   emit,getMenuRef:()=>userMenuRef.value
 })
-watch(() => props.routeKey, () => close())
+watch(() => props.account.routeKey, () => close())
 onMounted(() => {
   document.addEventListener('click', onDocumentClick)
   window.addEventListener('keydown', onKeydown)
@@ -32,23 +26,23 @@ onUnmounted(() => {
 <template>
   <div ref="userMenuRef" class="user-menu">
     <button type="button" class="user-chip" :aria-expanded="userMenuOpen" @click.stop="userMenuOpen = !userMenuOpen">
-      <span class="avatar"><img v-if="avatarData" :src="avatarData" alt="本人头像" /><template v-else>{{ avatarText }}</template></span>
-      <span class="user-chip-name">{{ displayName }}</span>
+      <span class="avatar"><img v-if="account.avatarData" :src="account.avatarData" alt="本人头像" /><template v-else>{{ account.avatarText }}</template></span>
+      <span class="user-chip-name">{{ account.displayName }}</span>
       <span class="caret" aria-hidden="true">▾</span>
     </button>
     <div v-if="userMenuOpen" class="user-pop">
       <div class="user-pop-head">
-        <span class="avatar"><img v-if="avatarData" :src="avatarData" alt="本人头像" /><template v-else>{{ avatarText }}</template></span>
-        <div><b>{{ displayName }}</b><small>{{ roleLabel }}</small></div>
+        <span class="avatar"><img v-if="account.avatarData" :src="account.avatarData" alt="本人头像" /><template v-else>{{ account.avatarText }}</template></span>
+        <div><b>{{ account.displayName }}</b><small>{{ account.roleLabel }}</small></div>
       </div>
-      <button v-for="m in userLinks" :key="m.index" type="button" class="pop-item" @click="navigate(m.index)">
+      <button v-for="m in account.userLinks" :key="m.index" type="button" class="pop-item" @click="navigate(m.index)">
         <AppIcon :name="m.icon" :size="17" /> {{ m.title }}
       </button>
       <div class="pop-theme">
         <span>主题</span>
         <div class="theme-switch" role="radiogroup" aria-label="主题模式选择">
-          <button type="button" :class="{ active: themeMode === 'light' }" @click="$emit('theme', 'light')">浅色</button>
-          <button type="button" :class="{ active: themeMode === 'dark' }" @click="$emit('theme', 'dark')">深色</button>
+          <button type="button" :class="{ active: account.themeMode === 'light' }" @click="$emit('theme', 'light')">浅色</button>
+          <button type="button" :class="{ active: account.themeMode === 'dark' }" @click="$emit('theme', 'dark')">深色</button>
         </div>
       </div>
       <button type="button" class="pop-item pop-danger" @click="logout">

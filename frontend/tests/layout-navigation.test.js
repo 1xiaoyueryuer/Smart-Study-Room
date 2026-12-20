@@ -40,13 +40,15 @@ async function loadComponent(file, props, exports, extra = {}) {
 test('desktop navigation closes its user menu on navigation, route change, outside click, escape and unmount', async () => {
   let mounted, unmounted
   const props = reactive({
-    userLinks: [],
-    routeKey: '/',
-    displayName: '测试用户',
-    avatarText: '测',
-    avatarData: '',
-    roleLabel: '学生',
-    themeMode: 'light'
+    account: {
+      userLinks: [],
+      routeKey: '/',
+      displayName: '测试用户',
+      avatarText: '测',
+      avatarData: '',
+      roleLabel: '学生',
+      themeMode: 'light'
+    }
   })
   const { page, emits, listeners } = await loadComponent(
     '../src/components/UserMenu.vue',
@@ -69,7 +71,7 @@ test('desktop navigation closes its user menu on navigation, route change, outsi
   assert.equal(page.userMenuOpen.value, false)
   assert.deepEqual(emits.at(-1), ['logout'])
   page.userMenuOpen.value = true
-  props.routeKey = '/booking'
+  props.account.routeKey = '/booking'
   await flush()
   assert.equal(page.userMenuOpen.value, false)
   page.userMenuOpen.value = true
