@@ -5,19 +5,9 @@ import SBanner from './ui/SBanner.vue'
 import UsageRecordSummary from './UsageRecordSummary.vue'
 
 defineProps({
-  linkedReservation: { type: Object, default: null },
-  linkedLoading: Boolean,
-  linkedError: { type: String, default: '' },
-  busyId: { type: [Number, String], default: null },
-  statusMeta: { type: Object, required: true },
-  terminationLabels: { type: Object, required: true },
-  deadlineOf: { type: Function, required: true },
-  actionsOf: { type: Function, required: true },
-  showReviewEntry: { type: Function, required: true },
-  readLinkedReservation: { type: Function, required: true },
-  closeLinkedReservation: { type: Function, required: true },
-  doAction: { type: Function, required: true },
-  openReview: { type: Function, required: true }
+  linked: { type: Object, required: true },
+  meta: { type: Object, required: true },
+  actions: { type: Object, required: true }
 })
 </script>
 
@@ -26,27 +16,27 @@ defineProps({
     <div class="card-title-row">
       <h3>预约详情</h3>
       <div class="row-actions">
-        <SButton v-if="linkedReservation" size="sm" :disabled="linkedLoading || busyId !== null" @click="readLinkedReservation">更新详情</SButton>
-        <SButton size="sm" @click="closeLinkedReservation">关闭详情</SButton>
+        <SButton v-if="linked.linkedReservation" size="sm" :disabled="linked.linkedLoading || meta.busyId !== null" @click="actions.readLinkedReservation">更新详情</SButton>
+        <SButton size="sm" @click="actions.closeLinkedReservation">关闭详情</SButton>
       </div>
     </div>
-    <p v-if="linkedLoading" role="status">正在加载预约详情…</p>
-    <SBanner v-if="linkedError" type="error" :title="linkedError">
-      <SButton size="sm" :disabled="linkedLoading || busyId !== null" @click="readLinkedReservation">重新加载详情</SButton>
+    <p v-if="linked.linkedLoading" role="status">正在加载预约详情…</p>
+    <SBanner v-if="linked.linkedError" type="error" :title="linked.linkedError">
+      <SButton size="sm" :disabled="linked.linkedLoading || meta.busyId !== null" @click="actions.readLinkedReservation">重新加载详情</SButton>
     </SBanner>
-    <template v-if="linkedReservation">
-      <h4>{{ linkedReservation.room_name }} · {{ linkedReservation.seat_no }}</h4>
-      <p>{{ linkedReservation.res_date }} {{ linkedReservation.start_time }}—{{ linkedReservation.end_time }}</p>
-      <STag :type="statusMeta[linkedReservation.status]?.type">{{ statusMeta[linkedReservation.status]?.text || linkedReservation.status }}</STag>
-      <p v-if="deadlineOf(linkedReservation)" class="linked-deadline">
-        签到截止 <b>{{ deadlineOf(linkedReservation).text }}</b>
-        <span v-if="deadlineOf(linkedReservation).extended">（已延期，原 {{ deadlineOf(linkedReservation).baseText }}）</span>
+    <template v-if="linked.linkedReservation">
+      <h4>{{ linked.linkedReservation.room_name }} · {{ linked.linkedReservation.seat_no }}</h4>
+      <p>{{ linked.linkedReservation.res_date }} {{ linked.linkedReservation.start_time }}—{{ linked.linkedReservation.end_time }}</p>
+      <STag :type="meta.statusMeta[linked.linkedReservation.status]?.type">{{ meta.statusMeta[linked.linkedReservation.status]?.text || linked.linkedReservation.status }}</STag>
+      <p v-if="meta.deadlineOf(linked.linkedReservation)" class="linked-deadline">
+        签到截止 <b>{{ meta.deadlineOf(linked.linkedReservation).text }}</b>
+        <span v-if="meta.deadlineOf(linked.linkedReservation).extended">（已延期，原 {{ meta.deadlineOf(linked.linkedReservation).baseText }}）</span>
       </p>
-      <p v-if="linkedReservation.termination_reason">{{ terminationLabels[linkedReservation.termination_reason] || linkedReservation.termination_reason }}</p>
-      <UsageRecordSummary :record="linkedReservation.usage_record" />
+      <p v-if="linked.linkedReservation.termination_reason">{{ meta.terminationLabels[linked.linkedReservation.termination_reason] || linked.linkedReservation.termination_reason }}</p>
+      <UsageRecordSummary :record="linked.linkedReservation.usage_record" />
       <div class="row-actions">
-        <SButton v-for="action in actionsOf(linkedReservation)" :key="action.key" :disabled="busyId !== null" @click="doAction(linkedReservation, action.key)">{{ action.label }}</SButton>
-        <SButton v-if="showReviewEntry(linkedReservation)" variant="soft" :disabled="busyId !== null" @click="openReview(linkedReservation.id)">评价这次使用</SButton>
+        <SButton v-for="action in actions.actionsOf(linked.linkedReservation)" :key="action.key" :disabled="meta.busyId !== null" @click="actions.doAction(linked.linkedReservation, action.key)">{{ action.label }}</SButton>
+        <SButton v-if="actions.showReviewEntry(linked.linkedReservation)" variant="soft" :disabled="meta.busyId !== null" @click="actions.openReview(linked.linkedReservation.id)">评价这次使用</SButton>
       </div>
     </template>
   </section>

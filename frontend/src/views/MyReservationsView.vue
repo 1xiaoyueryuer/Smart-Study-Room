@@ -107,19 +107,25 @@ onMounted(async()=>{await refreshAll();const target=reviewReservationParam(route
 
       <ReservationLinkedCard
         v-if="route.query.reservation_id"
-        :linked-reservation="linkedReservation"
-        :linked-loading="linkedLoading"
-        :linked-error="linkedError"
-        :busy-id="busyId"
-        :status-meta="statusMeta"
-        :termination-labels="terminationLabels"
-        :deadline-of="deadlineOf"
-        :actions-of="actionsOf"
-        :show-review-entry="showReviewEntry"
-        :read-linked-reservation="readLinkedReservation"
-        :close-linked-reservation="closeLinkedReservation"
-        :do-action="doAction"
-        :open-review="openReview"
+        :linked="{
+          linkedReservation,
+          linkedLoading,
+          linkedError
+        }"
+        :meta="{
+          busyId,
+          statusMeta,
+          terminationLabels,
+          deadlineOf
+        }"
+        :actions="{
+          actionsOf,
+          showReviewEntry,
+          readLinkedReservation,
+          closeLinkedReservation,
+          doAction,
+          openReview
+        }"
       />
 
       <ReviewEditor ref="reviewEditor"/>
