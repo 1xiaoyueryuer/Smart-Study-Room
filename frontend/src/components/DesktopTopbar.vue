@@ -3,23 +3,14 @@ import AppIcon from './AppIcon.vue'
 import UserMenu from './UserMenu.vue'
 
 const props = defineProps({
-  menus: { type: Array, required: true },
-  userLinks: { type: Array, required: true },
-  unread: { type: Number, default: 0 },
-  currentPath: { type: String, default: '/' },
-  routeKey: { type: String, default: '' },
-  displayName: { type: String, default: '' },
-  avatarText: { type: String, default: '?' },
-  avatarData: { type: String, default: '' },
-  isAdmin: Boolean,
-  roleLabel: { type: String, default: '' },
-  themeMode: { type: String, default: 'light' }
+  layout: { type: Object, required: true },
+  account: { type: Object, required: true }
 })
 const emit = defineEmits(['navigate', 'logout', 'theme'])
 
 function isActive(index) {
-  if (index === '/') return props.currentPath === '/'
-  return props.currentPath === index || props.currentPath.startsWith(index + '/')
+  if (index === '/') return props.layout.currentPath === '/'
+  return props.layout.currentPath === index || props.layout.currentPath.startsWith(index + '/')
 }
 
 function navigate(index) {
@@ -45,26 +36,26 @@ function logout() {
       </button>
 
       <nav class="topnav-links" aria-label="主导航">
-        <button v-for="m in menus" :key="m.index" type="button" class="nav-link" :class="{ active: isActive(m.index) }" @click="navigate(m.index)">
+        <button v-for="m in layout.menus" :key="m.index" type="button" class="nav-link" :class="{ active: isActive(m.index) }" @click="navigate(m.index)">
           {{ m.title }}
-          <span v-if="m.index === '/notifications' && unread > 0" class="nav-unread">{{ unread > 99 ? '99+' : unread }}</span>
+          <span v-if="m.index === '/notifications' && layout.unread > 0" class="nav-unread">{{ layout.unread > 99 ? '99+' : layout.unread }}</span>
         </button>
       </nav>
 
       <div class="topnav-actions">
-        <button v-if="!isAdmin" type="button" class="icon-btn bell-btn" title="消息中心" aria-label="消息中心" @click="navigate('/notifications')">
+        <button v-if="!account.isAdmin" type="button" class="icon-btn bell-btn" title="消息中心" aria-label="消息中心" @click="navigate('/notifications')">
           <AppIcon name="notification-empty" :size="21" />
-          <span v-if="unread > 0" class="bell-dot" aria-hidden="true" />
+          <span v-if="layout.unread > 0" class="bell-dot" aria-hidden="true" />
         </button>
 
         <UserMenu
-          :display-name="displayName"
-          :avatar-text="avatarText"
-          :avatar-data="avatarData"
-          :user-links="userLinks"
-          :role-label="roleLabel"
-          :theme-mode="themeMode"
-          :route-key="routeKey"
+          :display-name="account.displayName"
+          :avatar-text="account.avatarText"
+          :avatar-data="account.avatarData"
+          :user-links="account.userLinks"
+          :role-label="account.roleLabel"
+          :theme-mode="account.themeMode"
+          :route-key="account.routeKey"
           @navigate="navigate"
           @logout="logout"
           @theme="$emit('theme', $event)"
