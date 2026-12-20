@@ -8,18 +8,10 @@ import SEmpty from './ui/SEmpty.vue'
 import SPagination from './ui/SPagination.vue'
 
 defineProps({
-  board: { type: Object, default: null },
-  loading: Boolean,
-  error: { type: String, default: '' },
-  dateChips: { type: Array, default: () => [] },
-  boardWindow: { type: Object, required: true },
-  startOptions: { type: Array, default: () => [] },
-  endOptions: { type: Array, default: () => [] },
-  rooms: { type: Array, default: () => [] },
-  items: { type: Array, default: () => [] },
-  page: { type: Number, default: 1 },
-  pages: { type: Number, default: 1 },
-  campusDateLabel: { type: Function, required: true }
+  boardData: { type: Object, required: true },
+  controls: { type: Object, required: true },
+  status: { type: Object, required: true },
+  page: { type: Number, default: 1 }
 })
 defineEmits(['refresh', 'pick-date', 'change-start', 'change-end', 'update:page'])
 </script>
@@ -27,34 +19,34 @@ defineEmits(['refresh', 'pick-date', 'change-start', 'change-end', 'update:page'
 <template>
   <section class="card">
     <div class="card-title-row">
-      <h3>共享座位看板 <span class="muted">{{ campusDateLabel(board?.date) }} {{ board?.start_time }}–{{ board?.end_time }}</span></h3>
-      <SButton size="sm" variant="secondary" :loading="loading" @click="$emit('refresh')">
+      <h3>共享座位看板 <span class="muted">{{ boardData.campusDateLabel(boardData.board?.date) }} {{ boardData.board?.start_time }}–{{ boardData.board?.end_time }}</span></h3>
+      <SButton size="sm" variant="secondary" :loading="status.loading" @click="$emit('refresh')">
         <AppIcon name="refresh" :size="14" />刷新
       </SButton>
     </div>
     <div class="lan-board-controls">
       <div class="chips" role="group" aria-label="看板日期">
         <button
-          v-for="chip in dateChips"
+          v-for="chip in controls.dateChips"
           :key="chip.date"
           type="button"
           class="lan-chip"
-          :class="{ active: boardWindow.date === chip.date }"
+          :class="{ active: controls.boardWindow.date === chip.date }"
           @click="$emit('pick-date', chip.date)"
         >{{ chip.label }}</button>
       </div>
       <label class="lan-field">
         <span>开始时间</span>
-        <SSelect :model-value="boardWindow.start" :options="startOptions" size="sm" @update:model-value="$emit('change-start', $event)" />
+        <SSelect :model-value="controls.boardWindow.start" :options="controls.startOptions" size="sm" @update:model-value="$emit('change-start', $event)" />
       </label>
       <label class="lan-field">
         <span>结束时间</span>
-        <SSelect :model-value="boardWindow.end" :options="endOptions" size="sm" @update:model-value="$emit('change-end', $event)" />
+        <SSelect :model-value="controls.boardWindow.end" :options="controls.endOptions" size="sm" @update:model-value="$emit('change-end', $event)" />
       </label>
     </div>
-    <SBanner v-if="error" type="error" :title="error" />
+    <SBanner v-if="status.error" type="error" :title="status.error" />
     <div v-else class="table-wrap">
-      <div class="table-scroll" v-loading="loading" tabindex="0" aria-label="共享座位看板表格，可左右滑动">
+      <div class="table-scroll" v-loading="status.loading" tabindex="0" aria-label="共享座位看板表格，可左右滑动">
         <table class="table lan-board-table">
           <thead>
             <tr>
@@ -66,7 +58,7 @@ defineEmits(['refresh', 'pick-date', 'change-start', 'change-end', 'update:page'
             </tr>
           </thead>
           <tbody>
-            <tr v-for="room in items" :key="room.room_id">
+            <tr v-for="room in boardData.items" :key="room.room_id">
               <td class="ellip">{{ room.name }}<span class="muted small"> {{ [room.building, room.floor].filter(Boolean).join(' · ') }}</span></td>
               <td>
                 <STag :type="room.open ? 'success' : 'warning'" :title="(room.closed_reasons || []).join('；')">{{ room.open ? '开放' : '未开放' }}</STag>
@@ -77,12 +69,12 @@ defineEmits(['refresh', 'pick-date', 'change-start', 'change-end', 'update:page'
             </tr>
           </tbody>
         </table>
-        <SEmpty v-if="!rooms.length" description="当前没有可显示的空间" />
-        <SPagination :model-value="page" :pages="pages" :total="rooms.length" @update:model-value="$emit('update:page', $event)" />
+        <SEmpty v-if="!boardData.rooms.length" description="当前没有可显示的空间" />
+        <SPagination :model-value="page" :pages="boardData.pages" :total="boardData.rooms.length" @update:model-value="$emit('update:page', $event)" />
       </div>
     </div>
-    <p v-if="board" class="muted small">
-      近 10 分钟新增预约 <b>{{ board.recent_bookings_10m }}</b> 条；{{ board.shared_note }}
+    <p v-if="boardData.board" class="muted small">
+      近 10 分钟新增预约 <b>{{ boardData.board.recent_bookings_10m }}</b> 条；{{ boardData.board.shared_note }}
     </p>
   </section>
 </template>
