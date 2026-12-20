@@ -54,19 +54,9 @@ defineExpose({ loadList, openDetail })
 <template>
   <section class="complaint-management">
     <ComplaintAdminList
-      :repair-scope="repairScope"
-      :filters="filters"
-      :fields="fields"
-      :busy="busy"
-      :list-loading="listLoading"
-      :options-error="optionsError"
-      :applied-summary="appliedSummary"
-      :list-error="listError"
-      :loaded="loaded"
-      :items="items"
-      :snapshot="snapshot"
-      :snapshot-query="snapshotQuery"
-      :progress="targetClock.progress"
+      :query="{ repairScope, filters, fields, optionsError, appliedSummary, loaded }"
+      :status="{ busy, listLoading, listError }"
+      :records="{ items, snapshot, snapshotQuery, progress: targetClock.progress }"
       @update:filters="setFilters"
       @apply="loadList(false)"
       @refresh="loadList(true)"
