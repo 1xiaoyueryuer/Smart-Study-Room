@@ -113,14 +113,8 @@ onUnmounted(dispose)
 
     <LanDevicesPanel
       v-model:page="devicePage"
-      :devices="devices"
-      :items="deviceItems"
-      :pages="devicePages"
-      :loading="devicesLoading"
-      :error="devicesError"
-      :role-label="roleLabel"
-      :access-label="accessLabel"
-      :active-label="activeLabel"
+      :device-data="{ devices, items: deviceItems, pages: devicePages, roleLabel, accessLabel, activeLabel }"
+      :status="{ loading: devicesLoading, error: devicesError }"
       @refresh="loadDevices"
     />
 

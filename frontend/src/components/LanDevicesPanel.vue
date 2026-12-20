@@ -7,15 +7,9 @@ import SEmpty from './ui/SEmpty.vue'
 import SPagination from './ui/SPagination.vue'
 
 defineProps({
-  devices: { type: Array, default: () => [] },
-  items: { type: Array, default: () => [] },
-  page: { type: Number, default: 1 },
-  pages: { type: Number, default: 1 },
-  loading: Boolean,
-  error: { type: String, default: '' },
-  roleLabel: { type: Function, required: true },
-  accessLabel: { type: Function, required: true },
-  activeLabel: { type: Function, required: true }
+  deviceData: { type: Object, required: true },
+  status: { type: Object, required: true },
+  page: { type: Number, default: 1 }
 })
 defineEmits(['refresh', 'update:page'])
 </script>
@@ -23,13 +17,13 @@ defineEmits(['refresh', 'update:page'])
 <template>
   <section class="card">
     <div class="card-title-row">
-      <h3>在线设备 <span class="muted">共 {{ devices.length }} 台</span></h3>
-      <SButton size="sm" variant="secondary" :loading="loading" @click="$emit('refresh')">
+      <h3>在线设备 <span class="muted">共 {{ deviceData.devices.length }} 台</span></h3>
+      <SButton size="sm" variant="secondary" :loading="status.loading" @click="$emit('refresh')">
         <AppIcon name="refresh" :size="14" />刷新
       </SButton>
     </div>
     <p class="muted small">最近 90 秒内访问过系统的设备；令牌只以摘要形式保存在内存中，不展示账号标识。</p>
-    <SBanner v-if="error" type="error" :title="error" />
+    <SBanner v-if="status.error" type="error" :title="status.error" />
     <div v-else class="table-wrap">
       <div class="table-scroll" tabindex="0" aria-label="在线设备表格，可左右滑动">
         <table class="table lan-device-table">
@@ -43,17 +37,17 @@ defineEmits(['refresh', 'update:page'])
             </tr>
           </thead>
           <tbody>
-            <tr v-for="device in items" :key="device.id">
+            <tr v-for="device in deviceData.items" :key="device.id">
               <td>{{ device.device }}<STag v-if="device.is_self" type="info" style="margin-left:6px">本机</STag></td>
-              <td>{{ roleLabel(device.role) }}</td>
-              <td><STag :type="device.access === 'lan' ? 'success' : device.access === 'loopback' ? 'info' : 'warning'">{{ accessLabel(device.access) }}</STag></td>
+              <td>{{ deviceData.roleLabel(device.role) }}</td>
+              <td><STag :type="device.access === 'lan' ? 'success' : device.access === 'loopback' ? 'info' : 'warning'">{{ deviceData.accessLabel(device.access) }}</STag></td>
               <td class="num">{{ device.remote_address || '—' }}</td>
-              <td class="num">{{ activeLabel(device.active_seconds) }}</td>
+              <td class="num">{{ deviceData.activeLabel(device.active_seconds) }}</td>
             </tr>
           </tbody>
         </table>
-        <SEmpty v-if="!devices.length" description="暂无其他在线设备。让同学连接同一 Wi-Fi 并打开接入地址，即可一起预约。" />
-        <SPagination :model-value="page" :pages="pages" :total="devices.length" @update:model-value="$emit('update:page', $event)" />
+        <SEmpty v-if="!deviceData.devices.length" description="暂无其他在线设备。让同学连接同一 Wi-Fi 并打开接入地址，即可一起预约。" />
+        <SPagination :model-value="page" :pages="deviceData.pages" :total="deviceData.devices.length" @update:model-value="$emit('update:page', $event)" />
       </div>
     </div>
   </section>
