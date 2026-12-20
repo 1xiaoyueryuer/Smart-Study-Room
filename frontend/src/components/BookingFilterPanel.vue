@@ -5,32 +5,9 @@ import SBanner from './ui/SBanner.vue'
 import SInput from './ui/SInput.vue'
 
 const props = defineProps({
-  policy: { type: Object, default: null },
-  policyLoading: Boolean,
-  policyError: { type: String, default: '' },
-  inputError: { type: String, default: '' },
-  roomsLoading: Boolean,
-  roomsError: { type: String, default: '' },
-  submitting: Boolean,
-  searchStart: { type: String, default: '' },
-  durationInput: { type: String, default: '' },
-  preferences: { type: Array, default: () => [] },
-  preferenceOptions: { type: Array, default: () => [] },
-  hourOptions: { type: Array, default: () => [] },
-  minuteOptions: { type: Array, default: () => [] },
-  durationHourOptions: { type: Array, default: () => [] },
-  minLearningDuration: { type: Number, default: 30 },
-  maxLearningDuration: { type: Number, default: 840 },
-  lastDurationHour: { type: String, default: '14' },
-  shortfall: { type: String, default: '' },
-  eligibilityLoading: Boolean,
-  restricted: Boolean,
-  room: { type: Object, default: null },
-  selected: { type: Object, default: null },
-  selectedWindow: { type: Object, default: null },
-  loading: Boolean,
-  mapError: Boolean,
-  queryDirty: Boolean
+  form: { type: Object, required: true },
+  status: { type: Object, required: true },
+  selection: { type: Object, required: true }
 })
 const emit = defineEmits([
   'retry-policy',
@@ -57,24 +34,24 @@ const {
     <div class="card-title-row">
       <h3>预约条件</h3>
     </div>
-    <p v-if="policyLoading" role="status">正在加载可约日期…</p>
-    <SBanner v-if="policyError" type="error" :title="policyError"><SButton size="sm" :disabled="submitting || policyLoading" @click="emit('retry-policy')">重新加载日期</SButton></SBanner>
-    <SBanner v-if="inputError" type="error" :title="inputError" />
-    <p v-if="roomsLoading" role="status">正在加载自习室…</p>
-    <SBanner v-if="roomsError" type="error" :title="roomsError"><SButton size="sm" :disabled="submitting || roomsLoading" @click="emit('retry-rooms')">重新加载自习室</SButton></SBanner>
+    <p v-if="status.policyLoading" role="status">正在加载可约日期…</p>
+    <SBanner v-if="status.policyError" type="error" :title="status.policyError"><SButton size="sm" :disabled="status.submitting || status.policyLoading" @click="emit('retry-policy')">重新加载日期</SButton></SBanner>
+    <SBanner v-if="status.inputError" type="error" :title="status.inputError" />
+    <p v-if="status.roomsLoading" role="status">正在加载自习室…</p>
+    <SBanner v-if="status.roomsError" type="error" :title="status.roomsError"><SButton size="sm" :disabled="status.submitting || status.roomsLoading" @click="emit('retry-rooms')">重新加载自习室</SButton></SBanner>
     <div class="filter-group">
       <div class="filter-row">
         <label for="booking-start-time">开始时间（08:00—22:00，24小时制）</label>
         <div ref="timePicker" class="time-picker">
-          <SInput id="booking-start-time" :model-value="searchStart" inputmode="text" maxlength="5" placeholder="9、9:00 或 09:00" :disabled="submitting || !policy" @update:model-value="emit('change-start', $event)" @focus="openTimeMenu = ''" @blur="normalizeSearchStart" />
-          <button ref="timeToggle" class="time-picker__toggle" type="button" :disabled="submitting || !policy" :aria-expanded="openTimeMenu === 'start'" aria-label="展开开始时间选项" aria-controls="booking-start-time-options" @click="toggleTimeMenu">
+          <SInput id="booking-start-time" :model-value="form.searchStart" inputmode="text" maxlength="5" placeholder="9、9:00 或 09:00" :disabled="status.submitting || !form.policy" @update:model-value="emit('change-start', $event)" @focus="openTimeMenu = ''" @blur="normalizeSearchStart" />
+          <button ref="timeToggle" class="time-picker__toggle" type="button" :disabled="status.submitting || !form.policy" :aria-expanded="openTimeMenu === 'start'" aria-label="展开开始时间选项" aria-controls="booking-start-time-options" @click="toggleTimeMenu">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </button>
           <div v-if="openTimeMenu === 'start'" id="booking-start-time-options" class="time-picker__menu" role="group" aria-label="开始时间选项">
             <label class="time-picker__part">小时
               <select v-model="pickerHour" @change="applyPickedTime">
                 <option disabled value="">请选择</option>
-                <option v-for="hour in hourOptions" :key="hour" :value="hour">{{ hour }}</option>
+                <option v-for="hour in form.hourOptions" :key="hour" :value="hour">{{ hour }}</option>
               </select>
             </label>
             <label class="time-picker__part">分钟
@@ -91,11 +68,11 @@ const {
         <div ref="durationPicker" class="time-picker">
           <SInput
             id="booking-duration"
-            :model-value="durationInput"
+            :model-value="form.durationInput"
             inputmode="text"
             maxlength="5"
             placeholder="例如 01:30"
-            :disabled="submitting || !policy"
+            :disabled="status.submitting || !form.policy"
             @update:model-value="emit('change-duration', $event)"
             @focus="openTimeMenu = ''"
             @blur="normalizeDurationInput"
@@ -104,7 +81,7 @@ const {
             ref="durationToggle"
             class="time-picker__toggle"
             type="button"
-            :disabled="submitting || !policy"
+            :disabled="status.submitting || !form.policy"
             :aria-expanded="openTimeMenu === 'duration'"
             aria-label="展开学习时长选项"
             aria-controls="booking-duration-options"
@@ -114,13 +91,13 @@ const {
           </button>
           <div v-if="openTimeMenu === 'duration'" id="booking-duration-options" class="time-picker__menu" role="group" aria-label="学习时长选项">
             <label class="time-picker__part">小时
-              <select v-model="durationHour" :disabled="submitting" @change="applyPickedDuration">
+              <select v-model="durationHour" :disabled="status.submitting" @change="applyPickedDuration">
                 <option disabled value="">请选择</option>
-                <option v-for="hour in durationHourOptions" :key="hour" :value="hour">{{ hour }}</option>
+                <option v-for="hour in form.durationHourOptions" :key="hour" :value="hour">{{ hour }}</option>
               </select>
             </label>
             <label class="time-picker__part">分钟
-              <select v-model="durationMinute" :disabled="!durationHour || submitting" @change="applyPickedDuration">
+              <select v-model="durationMinute" :disabled="!durationHour || status.submitting" @change="applyPickedDuration">
                 <option v-if="!durationMinute" disabled value="">请选择</option>
                 <option v-for="minute in durationMinuteOptions" :key="minute" :value="minute">{{ minute }}</option>
               </select>
@@ -131,16 +108,16 @@ const {
       <div class="filter-row">
         <label>座位偏好（可选）</label>
         <div class="pref-chips" role="group" aria-label="座位偏好">
-          <button v-for="option in preferenceOptions" :key="option.value" type="button" class="pref-chip" :class="{ active: preferences.includes(option.value) }" :aria-pressed="preferences.includes(option.value)" :disabled="submitting || !policy" @click="emit('toggle-preference', option.value)">{{ option.label }}</button>
-          <button v-if="preferences.length" type="button" class="pref-chip pref-chip--clear" :disabled="submitting" @click="emit('clear-preferences')">不限</button>
+          <button v-for="option in form.preferenceOptions" :key="option.value" type="button" class="pref-chip" :class="{ active: form.preferences.includes(option.value) }" :aria-pressed="form.preferences.includes(option.value)" :disabled="status.submitting || !form.policy" @click="emit('toggle-preference', option.value)">{{ option.label }}</button>
+          <button v-if="form.preferences.length" type="button" class="pref-chip pref-chip--clear" :disabled="status.submitting" @click="emit('clear-preferences')">不限</button>
         </div>
       </div>
-      <SBanner v-if="shortfall" type="warning" :title="shortfall" />
+      <SBanner v-if="status.shortfall" type="warning" :title="status.shortfall" />
     </div>
     <!-- 提交预约固定在卡片底部（与参考图一致） -->
     <div class="panel-submit">
-      <SButton variant="primary" :disabled="eligibilityLoading || restricted || !policy || policyLoading || !room?.enabled || !selected || !selectedWindow || loading || mapError || queryDirty" :loading="submitting" :aria-describedby="restricted ? 'booking-disabled-reason' : undefined" @click="emit('submit')">提交预约</SButton>
-      <p v-if="restricted" id="booking-disabled-reason" class="booking-disabled-reason">预约暂停期间无法提交。</p>
+      <SButton variant="primary" :disabled="status.eligibilityLoading || status.restricted || !form.policy || status.policyLoading || !selection.room?.enabled || !selection.selected || !selection.selectedWindow || status.loading || status.mapError || status.queryDirty" :loading="status.submitting" :aria-describedby="status.restricted ? 'booking-disabled-reason' : undefined" @click="emit('submit')">提交预约</SButton>
+      <p v-if="status.restricted" id="booking-disabled-reason" class="booking-disabled-reason">预约暂停期间无法提交。</p>
     </div>
   </section>
 </template>

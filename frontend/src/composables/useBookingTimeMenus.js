@@ -11,36 +11,36 @@ export function useBookingTimeMenus({ props, emit }) {
   const pickerMinute = ref('')
   const durationHour = ref('')
   const durationMinute = ref('')
-  const pickerMinutes = computed(() => pickerHour.value === '22' ? ['00'] : props.minuteOptions)
+  const pickerMinutes = computed(() => pickerHour.value === '22' ? ['00'] : props.form.minuteOptions)
   const durationMinuteOptions = computed(() => {
-    if (durationHour.value === '00') return props.minuteOptions.slice(props.minLearningDuration)
-    if (durationHour.value === props.lastDurationHour) return props.minuteOptions.slice(0, 1)
-    return props.minuteOptions
+    if (durationHour.value === '00') return props.form.minuteOptions.slice(props.form.minLearningDuration)
+    if (durationHour.value === props.form.lastDurationHour) return props.form.minuteOptions.slice(0, 1)
+    return props.form.minuteOptions
   })
 
   function applyPickedDuration() {
-    if (durationHour.value === props.lastDurationHour) durationMinute.value = '00'
+    if (durationHour.value === props.form.lastDurationHour) durationMinute.value = '00'
     else if (durationMinute.value && !durationMinuteOptions.value.includes(durationMinute.value)) {
       durationMinute.value = durationMinuteOptions.value[0]
     }
     if (durationHour.value && durationMinute.value) emit('change-duration', `${durationHour.value}:${durationMinute.value}`)
   }
   function normalizeDurationInput() {
-    if (!props.durationInput.trim()) return
+    if (!props.form.durationInput.trim()) return
     try {
-      const normalized = minuteText(parseLearningDuration(props.durationInput, props.minLearningDuration, props.maxLearningDuration))
-      if (normalized !== props.durationInput) emit('normalize-duration', normalized)
+      const normalized = minuteText(parseLearningDuration(props.form.durationInput, props.form.minLearningDuration, props.form.maxLearningDuration))
+      if (normalized !== props.form.durationInput) emit('normalize-duration', normalized)
     } catch { /* 保留原输入，供用户按提示修改。 */ }
   }
   function normalizeSearchStart() {
-    if (!props.searchStart.trim()) return
+    if (!props.form.searchStart.trim()) return
     try {
-      const normalized = normalizeStartTime(props.searchStart)
-      if (normalized !== props.searchStart) emit('normalize-start', normalized)
+      const normalized = normalizeStartTime(props.form.searchStart)
+      if (normalized !== props.form.searchStart) emit('normalize-start', normalized)
     } catch { /* 保留原输入，供用户按提示修改。 */ }
   }
   function toggleTimeMenu() {
-    if (props.submitting || !props.policy) return
+    if (props.status.submitting || !props.form.policy) return
     if (openTimeMenu.value === 'start') {
       openTimeMenu.value = ''
       return
@@ -48,8 +48,8 @@ export function useBookingTimeMenus({ props, emit }) {
     pickerHour.value = ''
     pickerMinute.value = ''
     try {
-      const [hour, minute] = normalizeStartTime(props.searchStart).split(':')
-      if (props.hourOptions.includes(hour) && (hour !== '22' || minute === '00')) {
+      const [hour, minute] = normalizeStartTime(props.form.searchStart).split(':')
+      if (props.form.hourOptions.includes(hour) && (hour !== '22' || minute === '00')) {
         pickerHour.value = hour
         pickerMinute.value = minute
       }
@@ -57,7 +57,7 @@ export function useBookingTimeMenus({ props, emit }) {
     openTimeMenu.value = 'start'
   }
   function toggleDurationMenu() {
-    if (props.submitting || !props.policy) return
+    if (props.status.submitting || !props.form.policy) return
     if (openTimeMenu.value === 'duration') {
       openTimeMenu.value = ''
       return
@@ -65,7 +65,7 @@ export function useBookingTimeMenus({ props, emit }) {
     durationHour.value = ''
     durationMinute.value = ''
     try {
-      const minutes = parseLearningDuration(props.durationInput, props.minLearningDuration, props.maxLearningDuration)
+      const minutes = parseLearningDuration(props.form.durationInput, props.form.minLearningDuration, props.form.maxLearningDuration)
       const [hour, minute] = minuteText(minutes).split(':')
       durationHour.value = hour
       durationMinute.value = minute

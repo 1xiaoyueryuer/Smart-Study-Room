@@ -105,32 +105,38 @@ onMounted(async () => {
     <!-- 筛选与统计操作区 -->
     <div class="split-left">
       <BookingFilterPanel
-        :policy="policy"
-        :policy-loading="policyLoading"
-        :policy-error="policyError"
-        :input-error="inputError"
-        :rooms-loading="roomsLoading"
-        :rooms-error="roomsError"
-        :submitting="submitting"
-        :search-start="searchStart"
-        :duration-input="durationInput"
-        :preferences="preferences"
-        :preference-options="preferenceOptions"
-        :hour-options="hourOptions"
-        :minute-options="minuteOptions"
-        :duration-hour-options="durationHourOptions"
-        :min-learning-duration="minLearningDuration"
-        :max-learning-duration="maxLearningDuration"
-        :last-duration-hour="lastDurationHour"
-        :shortfall="shortfall"
-        :eligibility-loading="eligibilityLoading"
-        :restricted="restricted"
-        :room="room"
-        :selected="selected"
-        :selected-window="selectedWindow"
-        :loading="loading"
-        :map-error="mapError"
-        :query-dirty="queryDirty"
+        :form="{
+          policy,
+          searchStart,
+          durationInput,
+          preferences,
+          preferenceOptions,
+          hourOptions,
+          minuteOptions,
+          durationHourOptions,
+          minLearningDuration,
+          maxLearningDuration,
+          lastDurationHour
+        }"
+        :status="{
+          policyLoading,
+          policyError,
+          inputError,
+          roomsLoading,
+          roomsError,
+          submitting,
+          eligibilityLoading,
+          restricted,
+          shortfall,
+          loading,
+          mapError,
+          queryDirty
+        }"
+        :selection="{
+          room,
+          selected,
+          selectedWindow
+        }"
         @retry-policy="refreshPolicy"
         @retry-rooms="loadRooms"
         @change-start="changeSearchStart"

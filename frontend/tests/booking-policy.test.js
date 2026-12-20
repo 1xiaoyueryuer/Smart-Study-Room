@@ -124,7 +124,7 @@ test('BookingView uses fixed start + duration + optional preference and no strat
   assert.match(source, /restrictionFailure\.value = null/)
   assert.match(source, /getBookingEligibility/)
   assert.match(source, /activeRestrictions/)
-  assert.match(source, /restricted \|\| !policy/)
+  assert.match(source, /status\.restricted \|\| !form\.policy/)
   assert.doesNotMatch(source, /找座方案/)
   assert.doesNotMatch(source, /strategyOptions/)
   assert.match(source, /normalizeStartTime\(searchStart\.value\)/)
