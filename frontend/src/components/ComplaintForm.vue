@@ -146,11 +146,7 @@ onBeforeUnmount(dispose)
     </template>
     <ComplaintSeatPicker
       v-model="seatDialog"
-      :loading="seatsLoading"
-      :error="seatsError"
-      :seats="roomSeats"
-      :selected-seat="selectedSeat"
-      :columns="seatColumns"
+      :picker="{ loading: seatsLoading, error: seatsError, seats: roomSeats, selectedSeat, columns: seatColumns }"
       @retry="openSeatDialog"
       @choose="chooseSeat"
     />
