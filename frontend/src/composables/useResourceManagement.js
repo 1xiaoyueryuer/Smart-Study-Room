@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { usePagination } from './usePagination.js'
+import { ZONE_LABELS } from './domainLabels.js'
 
 export function useResourceManagement({
   getRooms,
@@ -28,7 +29,7 @@ export function useResourceManagement({
   const batchDialog = ref(false), batchForm = ref({})
   const deleteDialog = ref(false), deleteForm = ref({}), deletingSeat = ref(false)
   const saving = ref(false), formError = ref(''), writeNotice = ref('')
-  const zoneLabels = { quiet: '静音区', regular: '普通区', discussion: '研讨区', computer: '机房区' }
+  const zoneLabels = ZONE_LABELS
   const stateLabels = { available: '可用', maintenance: '维护中', disabled: '停用' }
   const zones = Object.entries(zoneLabels).map(([value, label]) => ({ value, label }))
   const states = Object.entries(stateLabels).map(([value, label]) => ({ value, label }))

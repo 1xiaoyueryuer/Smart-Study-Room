@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
+import { ROLE_LABELS } from '../composables/domainLabels.js'
 
-export const ROLE_LABELS = Object.freeze({ student: '学生', staff: '教职工', admin: '管理员' })
+export { ROLE_LABELS }
 
 // 认证状态: 令牌与用户信息, localStorage 持久化
 export const useAuthStore = defineStore('auth', {

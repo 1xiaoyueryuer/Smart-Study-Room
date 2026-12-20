@@ -1,3 +1,5 @@
+import { roleLabel as sharedRoleLabel } from './domainLabels.js'
+
 // 局域网看板的时间选项与默认值：与预约规则一致，按整30分钟、08:00—24:00。
 export function buildTimes(from, to, step) {
   const times = []
@@ -45,7 +47,7 @@ export function accessLabel(access) {
 }
 
 export function roleLabel(role) {
-  return { student: '学生', staff: '教职工', admin: '管理员' }[role] || role || '未知'
+  return sharedRoleLabel(role, '未知')
 }
 
 export function activeLabel(seconds) {

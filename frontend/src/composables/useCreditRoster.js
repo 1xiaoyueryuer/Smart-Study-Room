@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { roleLabel } from './domainLabels.js'
 
 export function useCreditRoster({ getCreditRoster, rosterCounts, rosterTabRows, validCreditRoster }) {
   const data = ref(null)
@@ -21,9 +22,6 @@ export function useCreditRoster({ getCreditRoster, rosterCounts, rosterTabRows, 
     return term ? '没有符合筛选条件的预警学生' : '当前没有 90 分预警学生'
   })
 
-  function roleLabel(role) {
-    return role === 'staff' ? '教职工' : role === 'student' ? '学生' : role
-  }
 
   async function load() {
     if (loading.value || !alive) return

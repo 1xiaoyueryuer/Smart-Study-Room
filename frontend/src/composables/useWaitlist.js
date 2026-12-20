@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { ZONE_LABELS } from './domainLabels.js'
 
 export function useWaitlist({ listMyWaitlist, cancelWaitlist, message, confirmDialog, usePagination }) {
   const list = ref([])
@@ -13,7 +14,7 @@ export function useWaitlist({ listMyWaitlist, cancelWaitlist, message, confirmDi
     cancelled: { text: '已取消', type: 'info' },
     expired: { text: '已过期', type: 'info' }
   }
-  const zoneName = { quiet: '静音区', regular: '普通区', discussion: '研讨区', computer: '机房区' }
+  const zoneName = ZONE_LABELS
 
   async function load() {
     loading.value = true

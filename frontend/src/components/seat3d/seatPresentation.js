@@ -1,4 +1,6 @@
-export const zoneName = { quiet: '静音区', regular: '普通区', discussion: '研讨区', computer: '机房区' }
+import { ZONE_LABELS } from '../../composables/domainLabels.js'
+
+export const zoneName = ZONE_LABELS
 export function seatPosition(room, seat) {
   return { x: (seat.col_no - (room.seat_cols + 1) / 2) * 1.8, z: (seat.row_no - (room.seat_rows + 1) / 2) * 1.9 }
 }
