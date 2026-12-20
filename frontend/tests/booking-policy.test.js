@@ -134,8 +134,8 @@ test('BookingView uses fixed start + duration + optional preference and no strat
   assert.doesNotMatch(source, /formatCampusDateTime\(window\.(?:available|suggested)_/)
   assert.match(source, /buildBrowseWindowRows\(seats\.value, room\.value\?\.enabled\)/)
   assert.match(source, /:browsing-only="readOnlyBrowse"/)
-  assert.match(source, /presentation === 'list' && !loading && !mapError && \(readOnlyBrowse \? browseWindows\.length : results\.length\)/)
-  assert.match(source, /:disabled="submitting \|\| !room \|\| loading \|\| mapError \|\| !seats\.length" aria-label="打开 3D 座位浏览"/)
+  assert.match(source, /roomState\.presentation === 'list' && !roomState\.loading && !roomState\.mapError && \(roomState\.readOnlyBrowse \? seatData\.browseWindows\.length : seatData\.results\.length\)/)
+  assert.match(source, /:disabled="roomState\.submitting \|\| !roomState\.room \|\| roomState\.loading \|\| roomState\.mapError \|\| !seatData\.seats\.length" aria-label="打开 3D 座位浏览"/)
 })
 
 test('availability snapshot supplies the current server time and room opening schedule', () => {

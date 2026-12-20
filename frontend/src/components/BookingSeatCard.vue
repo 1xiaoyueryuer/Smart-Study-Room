@@ -7,38 +7,9 @@ import SBanner from './ui/SBanner.vue'
 import STag from './ui/STag.vue'
 
 defineProps({
-  selectedRoom: { type: Object, default: null },
-  room: { type: Object, default: null },
-  zoneNotice: { type: String, default: '' },
-  mapError: Boolean,
-  inputError: { type: String, default: '' },
-  mapErrorText: { type: String, default: '' },
-  submitting: Boolean,
-  policyLoading: Boolean,
-  loading: Boolean,
-  readOnlyBrowse: Boolean,
-  browseWindows: { type: Array, default: () => [] },
-  hasSearchInputs: Boolean,
-  restricted: Boolean,
-  roomId: { type: [String, Number], default: null },
-  date: { type: [String, Number], default: '' },
-  policy: { type: Object, default: null },
-  presentation: { type: String, default: 'map' },
-  rankedResults: { type: Array, default: () => [] },
-  results: { type: Array, default: () => [] },
-  availability: { type: Object, default: null },
-  seatById: { type: Map, default: () => new Map() },
-  selectedWindow: { type: Object, default: null },
-  seats: { type: Array, default: () => [] },
-  selected: { type: Object, default: null },
-  queryDirty: Boolean,
-  frameStyle: { type: Object, default: () => ({}) },
-  gridStyle: { type: Object, default: () => ({}) },
-  windowSides: { type: Object, default: () => ({}) },
-  seatClass: { type: Function, required: true },
-  seatTip: { type: Function, required: true },
-  seatDisabled: { type: Function, required: true },
-  isPreferredSeat: { type: Function, required: true }
+  roomState: { type: Object, required: true },
+  seatData: { type: Object, required: true },
+  seatPresentation: { type: Object, required: true }
 })
 defineEmits([
   'open-reviews',
@@ -66,46 +37,46 @@ defineExpose({ seatCard })
       <div class="seat-heading">
         <div class="seat-space">
           <div class="seat-room-heading">
-            <h3>{{ selectedRoom?.name || '选择座位' }}</h3>
-            <SButton v-if="selectedRoom" size="sm" variant="soft" aria-haspopup="dialog" @click="$emit('open-reviews')">查看评价</SButton>
+            <h3>{{ roomState.selectedRoom?.name || '选择座位' }}</h3>
+            <SButton v-if="roomState.selectedRoom" size="sm" variant="soft" aria-haspopup="dialog" @click="$emit('open-reviews')">查看评价</SButton>
           </div>
-          <span v-if="room" class="room-brief">开放 {{ showWindows(room.opening_windows) }}</span>
+          <span v-if="roomState.room" class="room-brief">开放 {{ showWindows(roomState.room.opening_windows) }}</span>
         </div>
         <div class="row-actions">
-          <SButton size="sm" :variant="presentation === 'map' ? 'primary' : 'secondary'" @click="$emit('update:presentation', 'map')">平面图</SButton>
-          <SButton size="sm" :disabled="submitting || !room || loading || mapError || !seats.length" aria-label="打开 3D 座位浏览" @click="$emit('open-3d')">3D</SButton>
-          <SButton size="sm" :variant="presentation === 'list' ? 'primary' : 'secondary'" @click="$emit('update:presentation', 'list')">空档列表</SButton>
-          <SButton size="sm" :disabled="submitting || !roomId || !policy || loading" @click="$emit('refresh')">刷新</SButton>
+          <SButton size="sm" :variant="roomState.presentation === 'map' ? 'primary' : 'secondary'" @click="$emit('update:presentation', 'map')">平面图</SButton>
+          <SButton size="sm" :disabled="roomState.submitting || !roomState.room || roomState.loading || roomState.mapError || !seatData.seats.length" aria-label="打开 3D 座位浏览" @click="$emit('open-3d')">3D</SButton>
+          <SButton size="sm" :variant="roomState.presentation === 'list' ? 'primary' : 'secondary'" @click="$emit('update:presentation', 'list')">空档列表</SButton>
+          <SButton size="sm" :disabled="roomState.submitting || !roomState.roomId || !roomState.policy || roomState.loading" @click="$emit('refresh')">刷新</SButton>
         </div>
       </div>
     </div>
 
-    <SBanner v-if="zoneNotice" type="warning" :title="zoneNotice" />
-    <SBanner v-if="room?.closed_reasons?.length" type="warning" :title="room.closed_reasons.join('；')" />
-    <SBanner v-if="room && !room.enabled" type="warning" title="这间自习室暂不可预约。">{{ room.resource_reason }}</SBanner>
-    <SBanner v-if="mapError && !inputError" type="error" :title="mapErrorText || '暂时查不到可用座位。'">
-      <SButton size="sm" :disabled="submitting || policyLoading" @click="$emit('retry-policy')">重新查座</SButton>
+    <SBanner v-if="roomState.zoneNotice" type="warning" :title="roomState.zoneNotice" />
+    <SBanner v-if="roomState.room?.closed_reasons?.length" type="warning" :title="roomState.room.closed_reasons.join('；')" />
+    <SBanner v-if="roomState.room && !roomState.room.enabled" type="warning" title="这间自习室暂不可预约。">{{ roomState.room.resource_reason }}</SBanner>
+    <SBanner v-if="roomState.mapError && !roomState.inputError" type="error" :title="roomState.mapErrorText || '暂时查不到可用座位。'">
+      <SButton size="sm" :disabled="roomState.submitting || roomState.policyLoading" @click="$emit('retry-policy')">重新查座</SButton>
     </SBanner>
-    <p v-if="!loading && !mapError && !readOnlyBrowse && availability && !results.length" role="status">这个时段没有可约座位，试试其他时间或自习室。</p>
-    <p v-if="loading" role="status">正在查找座位…</p>
-    <p v-else-if="roomId && date && !hasSearchInputs && !restricted && !mapError" role="status">填写开始时间和学习时长后即可选座。</p>
-    <p v-if="presentation === 'list' && room && !loading && !mapError && readOnlyBrowse && !browseWindows.length" role="status">这间自习室当天没有空档。</p>
-    <div v-if="presentation === 'list' && !loading && !mapError && (readOnlyBrowse ? browseWindows.length : results.length)" class="table-wrap">
+    <p v-if="!roomState.loading && !roomState.mapError && !roomState.readOnlyBrowse && seatData.availability && !seatData.results.length" role="status">这个时段没有可约座位，试试其他时间或自习室。</p>
+    <p v-if="roomState.loading" role="status">正在查找座位…</p>
+    <p v-else-if="roomState.roomId && roomState.date && !roomState.hasSearchInputs && !roomState.restricted && !roomState.mapError" role="status">填写开始时间和学习时长后即可选座。</p>
+    <p v-if="roomState.presentation === 'list' && roomState.room && !roomState.loading && !roomState.mapError && roomState.readOnlyBrowse && !seatData.browseWindows.length" role="status">这间自习室当天没有空档。</p>
+    <div v-if="roomState.presentation === 'list' && !roomState.loading && !roomState.mapError && (roomState.readOnlyBrowse ? seatData.browseWindows.length : seatData.results.length)" class="table-wrap">
       <div class="table-scroll" tabindex="0" aria-label="空档列表，可左右滑动">
         <table class="table availability-table">
           <thead>
             <tr>
-              <th v-if="!readOnlyBrowse">顺序</th>
+              <th v-if="!roomState.readOnlyBrowse">顺序</th>
               <th>座位</th>
               <th>位置</th>
               <th>空档时间</th>
               <th>连续时长</th>
-              <th v-if="readOnlyBrowse">状态</th>
+              <th v-if="roomState.readOnlyBrowse">状态</th>
               <th v-else>选择</th>
             </tr>
           </thead>
-          <tbody v-if="readOnlyBrowse">
-            <tr v-for="window in browseWindows" :key="windowKey(window)">
+          <tbody v-if="roomState.readOnlyBrowse">
+            <tr v-for="window in seatData.browseWindows" :key="windowKey(window)">
               <td>{{ window.seat_no }}</td>
               <td>{{ window.row_no }}行{{ window.col_no }}列</td>
               <td>{{ window.available_start }}–{{ window.available_end }}</td>
@@ -114,33 +85,33 @@ defineExpose({ seatCard })
             </tr>
           </tbody>
           <tbody v-else>
-            <tr v-for="(window, index) in rankedResults" :key="windowKey(window)" :class="{ 'earliest-row': index === 0, 'chosen-row': windowKey(window) === windowKey(selectedWindow) }">
+            <tr v-for="(window, index) in seatData.rankedResults" :key="windowKey(window)" :class="{ 'earliest-row': index === 0, 'chosen-row': windowKey(window) === windowKey(seatData.selectedWindow) }">
               <td>{{ index + 1 }}</td>
-              <td>{{ window.seat_no }}<STag v-if="index === 0">首选</STag><STag v-if="isPreferredSeat(seatById.get(window.seat_id))" type="warning">偏好</STag></td>
+              <td>{{ window.seat_no }}<STag v-if="index === 0">首选</STag><STag v-if="seatPresentation.isPreferredSeat(seatData.seatById.get(window.seat_id))" type="warning">偏好</STag></td>
               <td>{{ window.row_no }}行{{ window.col_no }}列</td>
               <td>{{ window.available_start }}–{{ window.available_end }}</td>
               <td>{{ window.duration_minutes }}分钟<div>建议{{ window.suggested_start }}–{{ window.suggested_end }}</div></td>
-              <td><SButton size="sm" :disabled="submitting || restricted" @click="$emit('choose-window', window)">选择该片段</SButton></td>
+              <td><SButton size="sm" :disabled="roomState.submitting || roomState.restricted" @click="$emit('choose-window', window)">选择该片段</SButton></td>
             </tr>
           </tbody>
         </table>
       </div>
     </div>
     <BookingSeatGrid
-      v-if="presentation === 'map'"
-      :loading="loading"
-      :room="room"
-      :seats="seats"
-      :selected="selected"
-      :ranked-results="rankedResults"
-      :query-dirty="queryDirty"
-      :frame-style="frameStyle"
-      :grid-style="gridStyle"
-      :window-sides="windowSides"
-      :seat-class="seatClass"
-      :seat-tip="seatTip"
-      :seat-disabled="seatDisabled"
-      :is-preferred-seat="isPreferredSeat"
+      v-if="roomState.presentation === 'map'"
+      :loading="roomState.loading"
+      :room="roomState.room"
+      :seats="seatData.seats"
+      :selected="seatData.selected"
+      :ranked-results="seatData.rankedResults"
+      :query-dirty="roomState.queryDirty"
+      :frame-style="seatPresentation.frameStyle"
+      :grid-style="seatPresentation.gridStyle"
+      :window-sides="seatPresentation.windowSides"
+      :seat-class="seatPresentation.seatClass"
+      :seat-tip="seatPresentation.seatTip"
+      :seat-disabled="seatPresentation.seatDisabled"
+      :is-preferred-seat="seatPresentation.isPreferredSeat"
       @grid-over="$emit('grid-over', $event)"
       @grid-leave="$emit('grid-leave')"
       @seat-click="$emit('seat-click', $event)"
