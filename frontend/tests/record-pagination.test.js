@@ -115,7 +115,7 @@ test('complaint reservation picker requests the first five reservations and keep
   assert.match(complaint, /recentChoicesQuery = \{ page: 1, page_size: 5 \}/)
   assert.match(complaint, /listMyReservations\(recentChoicesQuery\)/)
   assert.match(complaint, /getReservation\(id\)/)
-  assert.match(complaint, /!reservationFromEntry && choosingReservation/)
+  assert.match(complaint, /!reservation\.reservationFromEntry && reservation\.choosingReservation/)
   assert.doesNotMatch(complaint, /RecordFilters|RecordPageControls/)
 
   const listCalls = [], detailCalls = []

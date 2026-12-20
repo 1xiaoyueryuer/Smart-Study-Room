@@ -84,24 +84,28 @@ onBeforeUnmount(dispose)
           </template>
         </template>
         <ComplaintLocationFields
-          :use-reservation="useReservation"
-          :locked="locked"
-          :reservation-from-entry="reservationFromEntry"
-          :context-loading="contextLoading"
-          :context-error="contextError"
-          :context="context"
-          :reservation-id="reservationId"
-          :choosing-reservation="choosingReservation"
-          :choices-loading="choicesLoading"
-          :choices-error="choicesError"
-          :choices="choices"
-          :room-id="roomId"
-          :selected-seat="selectedSeat"
-          :room-options="roomOptions"
-          :rooms-loading="roomsLoading"
-          :rooms-error="roomsError"
-          :reservation-statuses="reservationStatuses"
-          :reservation-slot="reservationSlot"
+          :reservation="{
+            useReservation,
+            locked,
+            reservationFromEntry,
+            contextLoading,
+            contextError,
+            context,
+            reservationId,
+            choosingReservation,
+            choicesLoading,
+            choicesError,
+            choices,
+            reservationStatuses,
+            reservationSlot
+          }"
+          :location="{
+            roomId,
+            selectedSeat,
+            roomOptions,
+            roomsLoading,
+            roomsError
+          }"
           @select-reservation="selectReservation"
           @change-reservation="changeReservation"
           @load-choices="loadChoices"
