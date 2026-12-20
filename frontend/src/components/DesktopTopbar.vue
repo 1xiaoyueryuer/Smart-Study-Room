@@ -1,6 +1,7 @@
 <script setup>
 import AppIcon from './AppIcon.vue'
 import UserMenu from './UserMenu.vue'
+import { isActivePath } from '../composables/navigationPath.js'
 
 const props = defineProps({
   layout: { type: Object, required: true },
@@ -9,8 +10,7 @@ const props = defineProps({
 const emit = defineEmits(['navigate', 'logout', 'theme'])
 
 function isActive(index) {
-  if (index === '/') return props.layout.currentPath === '/'
-  return props.layout.currentPath === index || props.layout.currentPath.startsWith(index + '/')
+  return isActivePath(props.layout.currentPath, index)
 }
 
 function navigate(index) {

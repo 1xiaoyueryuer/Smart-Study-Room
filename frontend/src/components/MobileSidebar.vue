@@ -1,6 +1,7 @@
 <script setup>
 import AppIcon from './AppIcon.vue'
 import SBadge from './ui/SBadge.vue'
+import { isActivePath } from '../composables/navigationPath.js'
 
 const props = defineProps({
   layout: { type: Object, required: true },
@@ -9,8 +10,7 @@ const props = defineProps({
 defineEmits(['close', 'navigate', 'logout'])
 
 function isActive(index) {
-  if (index === '/') return props.layout.currentPath === '/'
-  return props.layout.currentPath === index || props.layout.currentPath.startsWith(index + '/')
+  return isActivePath(props.layout.currentPath, index)
 }
 </script>
 
