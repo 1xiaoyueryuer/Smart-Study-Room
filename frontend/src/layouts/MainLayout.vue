@@ -74,15 +74,8 @@ onUnmounted(() => {
     />
     <MobileSidebar
       v-if="isNarrowScreen"
-      :is-collapsed="isSidebarCollapsed"
-      :menus="menus"
-      :user-links="userLinks"
-      :unread="unread"
-      :current-path="route.path"
-      :display-name="displayName"
-      :avatar-text="avatarText"
-      :avatar-data="avatarStore.data"
-      :role-label="auth.roleLabel"
+      :layout="{ isCollapsed: isSidebarCollapsed, menus, userLinks, unread, currentPath: route.path }"
+      :account="{ displayName, avatarText, avatarData: avatarStore.data, roleLabel: auth.roleLabel }"
       @close="closeSidebar"
       @navigate="go"
       @logout="onLogout"

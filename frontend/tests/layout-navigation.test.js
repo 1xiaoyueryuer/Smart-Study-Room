@@ -88,11 +88,11 @@ test('desktop navigation closes its user menu on navigation, route change, outsi
 })
 
 test('mobile navigation marks the active route from its current path prop', async () => {
-  const props = reactive({ currentPath: '/profile', menus: [], userLinks: [], isCollapsed: true })
+  const props = reactive({ layout: { currentPath: '/profile', menus: [], userLinks: [], isCollapsed: true } })
   const { page } = await loadComponent('../src/components/MobileSidebar.vue', props, 'isActive')
   assert.equal(page.isActive('/profile'), true)
   assert.equal(page.isActive('/'), false)
-  props.currentPath = '/'
+  props.layout.currentPath = '/'
   assert.equal(page.isActive('/'), true)
   assert.equal(page.isActive('/admin/users'), false)
 })

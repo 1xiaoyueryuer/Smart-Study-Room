@@ -3,27 +3,20 @@ import AppIcon from './AppIcon.vue'
 import SBadge from './ui/SBadge.vue'
 
 const props = defineProps({
-  isCollapsed: Boolean,
-  menus: { type: Array, required: true },
-  userLinks: { type: Array, required: true },
-  unread: { type: Number, default: 0 },
-  currentPath: { type: String, default: '/' },
-  displayName: { type: String, default: '' },
-  avatarText: { type: String, default: '?' },
-  avatarData: { type: String, default: '' },
-  roleLabel: { type: String, default: '' }
+  layout: { type: Object, required: true },
+  account: { type: Object, required: true }
 })
 defineEmits(['close', 'navigate', 'logout'])
 
 function isActive(index) {
-  if (index === '/') return props.currentPath === '/'
-  return props.currentPath === index || props.currentPath.startsWith(index + '/')
+  if (index === '/') return props.layout.currentPath === '/'
+  return props.layout.currentPath === index || props.layout.currentPath.startsWith(index + '/')
 }
 </script>
 
 <template>
-  <div v-if="!isCollapsed" class="drawer-backdrop" aria-hidden="true" @click="$emit('close')" @wheel.prevent @touchmove.prevent />
-  <aside class="drawer" :class="{ collapsed: isCollapsed }" aria-label="主导航">
+  <div v-if="!layout.isCollapsed" class="drawer-backdrop" aria-hidden="true" @click="$emit('close')" @wheel.prevent @touchmove.prevent />
+  <aside class="drawer" :class="{ collapsed: layout.isCollapsed }" aria-label="主导航">
     <div class="drawer-brand">
       <span class="brand-mark" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
@@ -37,22 +30,22 @@ function isActive(index) {
       </div>
     </div>
     <nav class="drawer-menu">
-      <button v-for="m in menus" :key="m.index" class="drawer-item" :class="{ active: isActive(m.index) }" @click="$emit('navigate', m.index)">
+      <button v-for="m in layout.menus" :key="m.index" class="drawer-item" :class="{ active: isActive(m.index) }" @click="$emit('navigate', m.index)">
         <AppIcon :name="m.icon" :size="20" />
         <span>{{ m.title }}</span>
-        <SBadge v-if="m.index === '/notifications' && unread > 0" :value="unread" :max="99" />
+        <SBadge v-if="m.index === '/notifications' && layout.unread > 0" :value="layout.unread" :max="99" />
       </button>
-      <button v-for="m in userLinks" :key="m.index" class="drawer-item" :class="{ active: isActive(m.index) }" @click="$emit('navigate', m.index)">
+      <button v-for="m in layout.userLinks" :key="m.index" class="drawer-item" :class="{ active: isActive(m.index) }" @click="$emit('navigate', m.index)">
         <AppIcon :name="m.icon" :size="20" />
         <span>{{ m.title }}</span>
       </button>
     </nav>
     <div class="drawer-spacer" />
     <div class="drawer-user">
-      <span class="avatar"><img v-if="avatarData" :src="avatarData" alt="本人头像" /><template v-else>{{ avatarText }}</template></span>
+      <span class="avatar"><img v-if="account.avatarData" :src="account.avatarData" alt="本人头像" /><template v-else>{{ account.avatarText }}</template></span>
       <div class="drawer-user-meta">
-        <b>{{ displayName }}</b>
-        <small>{{ roleLabel }}</small>
+        <b>{{ account.displayName }}</b>
+        <small>{{ account.roleLabel }}</small>
       </div>
       <button type="button" class="icon-btn" title="退出登录" aria-label="退出登录" @click="$emit('logout')">
         <AppIcon name="logout" :size="18" />
