@@ -2,16 +2,9 @@
 import SSelect from './ui/SSelect.vue'
 
 defineProps({
-  selectedBuilding: { type: [String, Number], default: '' },
-  selectedFloor: { type: [String, Number], default: '' },
-  roomId: { type: [String, Number], default: null },
-  date: { type: [String, Number], default: '' },
-  buildingOptions: { type: Array, default: () => [] },
-  floorOptions: { type: Array, default: () => [] },
-  zoneOptions: { type: Array, default: () => [] },
-  dateSelectOptions: { type: Array, default: () => [] },
-  submitting: Boolean,
-  roomsLoading: Boolean
+  selection: { type: Object, required: true },
+  options: { type: Object, required: true },
+  status: { type: Object, required: true }
 })
 defineEmits(['select-building', 'select-floor', 'select-room', 'select-date'])
 </script>
@@ -20,19 +13,19 @@ defineEmits(['select-building', 'select-floor', 'select-room', 'select-date'])
     <div class="picker-row">
       <div class="picker-field">
         <span class="picker-label">图书馆</span>
-        <SSelect :model-value="selectedBuilding" :options="buildingOptions" size="lg" placeholder="请选择图书馆" :disabled="submitting || roomsLoading" @update:model-value="$emit('select-building', $event)" />
+        <SSelect :model-value="selection.selectedBuilding" :options="options.buildingOptions" size="lg" placeholder="请选择图书馆" :disabled="status.submitting || status.roomsLoading" @update:model-value="$emit('select-building', $event)" />
       </div>
       <div class="picker-field">
         <span class="picker-label">楼层</span>
-        <SSelect :model-value="selectedFloor" :options="floorOptions" size="lg" placeholder="请选择楼层" :disabled="submitting || roomsLoading" @update:model-value="$emit('select-floor', $event)" />
+        <SSelect :model-value="selection.selectedFloor" :options="options.floorOptions" size="lg" placeholder="请选择楼层" :disabled="status.submitting || status.roomsLoading" @update:model-value="$emit('select-floor', $event)" />
       </div>
       <div class="picker-field">
         <span class="picker-label">区域</span>
-        <SSelect :model-value="roomId" :options="zoneOptions" size="lg" placeholder="请选择区域" :disabled="submitting || roomsLoading" @update:model-value="$emit('select-room', $event)" />
+        <SSelect :model-value="selection.roomId" :options="options.zoneOptions" size="lg" placeholder="请选择区域" :disabled="status.submitting || status.roomsLoading" @update:model-value="$emit('select-room', $event)" />
       </div>
       <div class="picker-field">
         <span class="picker-label">预约日期</span>
-        <SSelect :model-value="date" :options="dateSelectOptions" size="lg" placeholder="请选择日期" :disabled="submitting" @update:model-value="$emit('select-date', $event)" />
+        <SSelect :model-value="selection.date" :options="options.dateSelectOptions" size="lg" placeholder="请选择日期" :disabled="status.submitting" @update:model-value="$emit('select-date', $event)" />
       </div>
     </div>
   </section>
