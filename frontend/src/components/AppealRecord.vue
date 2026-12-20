@@ -42,7 +42,7 @@ defineProps({record:{type:Object,required:true}})
     <details v-if="record.attachments.length" class="record-group">
       <summary>申诉照片（{{ record.attachments.length }} 张）</summary>
       <div class="attachments record-details">
-        <ProtectedAttachment v-for="attachment in record.attachments" :key="attachment.id" :attachment="attachment" :load-content="getAppealAttachment" />
+        <ProtectedAttachment v-for="attachment in record.attachments" :key="attachment.id" :source="{ attachment, loadContent: getAppealAttachment }" />
       </div>
     </details>
     <details v-if="record.review?.automatic_recalculations?.length" class="record-group">

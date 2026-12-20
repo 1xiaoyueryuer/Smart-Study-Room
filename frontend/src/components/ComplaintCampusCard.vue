@@ -38,9 +38,9 @@ onBeforeUnmount(stop)
       <p>{{ content.details }}</p>
     </details>
     <div v-if="photosVisible && content.photoIds.length" class="campus-photo-grid" aria-label="公开照片">
-      <ProtectedAttachment v-for="(id, index) in content.photoIds" :key="id" :attachment="{ id }"
-        :photo-number="index + 1" :load-content="media.loadThumbnail || media.loadPhoto"
-        :load-preview="media.loadThumbnail ? media.loadPhoto : undefined" :static-preview="media.preview" />
+      <ProtectedAttachment v-for="(id, index) in content.photoIds" :key="id"
+        :source="{ attachment: { id }, loadContent: media.loadThumbnail || media.loadPhoto, loadPreview: media.loadThumbnail ? media.loadPhoto : undefined }"
+        :display="{ photoNumber: index + 1, staticPreview: media.preview }" />
     </div>
   </article>
 </template>

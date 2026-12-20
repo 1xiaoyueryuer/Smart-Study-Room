@@ -110,7 +110,7 @@ defineExpose({ loadList, openDetail })
             <section v-if="detail.attachments.length" class="record-section request-info">
               <h4>申诉照片（{{ detail.attachments.length }} 张）</h4>
               <div class="attachments">
-                <ProtectedAttachment v-for="attachment in detail.attachments" :key="attachment.id" :attachment="attachment" :load-content="getAppealAttachment" />
+                <ProtectedAttachment v-for="attachment in detail.attachments" :key="attachment.id" :source="{ attachment, loadContent: getAppealAttachment }" />
               </div>
             </section>
           </div>

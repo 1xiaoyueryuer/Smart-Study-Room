@@ -103,7 +103,7 @@ function eventLabel(event) {
       <summary>照片材料（{{ record.attachment_count }}张）</summary>
       <p v-if="!record.attachments?.length" class="muted">{{ management ? '照片仅受理管理员可见。' : '照片暂时无法显示。' }}</p>
       <div v-else class="attachments">
-        <ProtectedAttachment v-for="(attachment, index) in record.attachments" :key="attachment.id" :attachment="attachment" :photo-number="management ? undefined : index + 1" />
+        <ProtectedAttachment v-for="(attachment, index) in record.attachments" :key="attachment.id" :source="{ attachment }" :display="{ photoNumber: management ? undefined : index + 1 }" />
       </div>
     </details>
 

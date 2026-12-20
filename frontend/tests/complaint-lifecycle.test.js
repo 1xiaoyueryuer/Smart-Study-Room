@@ -36,9 +36,12 @@ test('campus photo loads only its thumbnail until opened and discards a closed p
   const photoId = '11111111-1111-4111-8111-111111111111'
   const thumbnail = new Blob(['thumbnail']), full = new Blob(['full'])
   const props = {
-    attachment: { id: photoId },
-    loadContent: async id => { thumbnails.push(id); return thumbnail },
-    loadPreview: (id, signal) => new Promise(resolve => fullImages.push({ id, signal, resolve }))
+    source: {
+      attachment: { id: photoId },
+      loadContent: async id => { thumbnails.push(id); return thumbnail },
+      loadPreview: (id, signal) => new Promise(resolve => fullImages.push({ id, signal, resolve }))
+    },
+    display: {}
   }
   const page = await script('../src/components/ProtectedAttachment.vue', {
     vue: { ref, watch: vue.watch, onBeforeUnmount: fn => cleanup.push(fn) },

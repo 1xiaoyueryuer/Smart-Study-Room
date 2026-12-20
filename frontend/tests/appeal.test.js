@@ -75,7 +75,7 @@ test('actual blocked form keeps the unsubmitted explanation and file visible aft
 })
 
 test('purpose-specific attachment loader uses authenticated blob adapter and revokes its object URL when leaving',async()=>{
-  const calls=[],revoked=[],cleanup=[];const {page}=await script('../src/components/ProtectedAttachment.vue',{vue:{ref:vue.ref,watch(){},onBeforeUnmount:fn=>cleanup.push(fn)},'../api/complaint':{getComplaintAttachment:async()=>{throw new Error('错误地调用投诉材料接口')}}},'load,url,error',{defineProps:()=>({attachment:meta,loadContent:async id=>{calls.push(id);return new Blob(['png'])}}),URL:{createObjectURL:()=> 'blob:appeal-only',revokeObjectURL:id=>revoked.push(id)}});await page.load();assert.equal(calls[0],meta.id);assert.equal(page.url.value,'blob:appeal-only');cleanup.forEach(fn=>fn());assert.deepEqual(revoked,['blob:appeal-only'])
+  const calls=[],revoked=[],cleanup=[];const {page}=await script('../src/components/ProtectedAttachment.vue',{vue:{ref:vue.ref,watch(){},onBeforeUnmount:fn=>cleanup.push(fn)},'../api/complaint':{getComplaintAttachment:async()=>{throw new Error('错误地调用投诉材料接口')}}},'load,url,error',{defineProps:()=>({source:{attachment:meta,loadContent:async id=>{calls.push(id);return new Blob(['png'])}},display:{}}),URL:{createObjectURL:()=> 'blob:appeal-only',revokeObjectURL:id=>revoked.push(id)}});await page.load();assert.equal(calls[0],meta.id);assert.equal(page.url.value,'blob:appeal-only');cleanup.forEach(fn=>fn());assert.deepEqual(revoked,['blob:appeal-only'])
 })
 test('independent owner detail ignores old route responses and administrator worklist reads only actual selected detail',async()=>{
   const pending=[],props={id:'70'},cleanup=[];let changed

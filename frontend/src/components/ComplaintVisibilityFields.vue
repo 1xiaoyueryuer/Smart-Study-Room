@@ -47,7 +47,7 @@ const previewPhotoIds = computed(() => props.content.photos.length
       <p class="muted">校园用户可见此处填写的内容和你勾选的照片。请确认文字和照片中没有个人信息。</p>
       <div v-if="content.photos.length" class="publication-photos">
         <div v-for="(attachment, index) in content.photos" :key="attachment.id" class="publication-photo">
-          <ProtectedAttachment :attachment="attachment" :photo-number="index + 1" />
+          <ProtectedAttachment :source="{ attachment }" :display="{ photoNumber: index + 1 }" />
           <SCheckbox :model-value="selectedPhotoIds.includes(attachment.id)" :disabled="options.disabled"
             @update:model-value="emit('update:selectedPhotoIds', $event ? [...selectedPhotoIds, attachment.id] : selectedPhotoIds.filter(id => id !== attachment.id))">
             公开照片 {{ index + 1 }}
