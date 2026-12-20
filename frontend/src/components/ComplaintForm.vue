@@ -117,8 +117,10 @@ onBeforeUnmount(dispose)
         <label>情况说明<SInput v-model="description" type="textarea" :rows="5" required maxlength="2000" :disabled="locked" placeholder="请描述遇到的问题" /></label>
         <p class="muted">{{ description.trim().length }}/2000字</p>
         <ComplaintVisibilityFields :visibility="visibility" v-model:summary="publicSummary" v-model:details="publicDetails" v-model:preview-open="previewOpen"
-          :room-name="previewRoom" :category="previewCategory" :selected-photo-ids="selectedPublicPhotoIds"
-          :disabled="locked || uploading" confirm-label="确认公开并提交" @update:visibility="selectedVisibility = $event" @confirm="confirmSubmission" />
+          :selected-photo-ids="selectedPublicPhotoIds"
+          :content="{ roomName: previewRoom, category: previewCategory, status: 'submitted', photos: [] }"
+          :options="{ disabled: locked || uploading, confirmLabel: '确认公开并提交' }"
+          @update:visibility="selectedVisibility = $event" @confirm="confirmSubmission" />
         <p v-if="type==='service'&&serviceKind==='other'&&currentPhotos.length" class="muted">移除已选照片后即可提交此类求助。</p>
         <EvidenceUploadQueue v-if="type==='occupation'||serviceKind==='facility'||items.length" :items="items" :disabled="locked" :upload-disabled="type==='service'&&serviceKind==='other'" :uploading="uploading"
           complaint-privacy :campus-photo-selection="visibility === 'campus'" @select="selectFiles" @retry="uploadItem" @remove="removeItem">

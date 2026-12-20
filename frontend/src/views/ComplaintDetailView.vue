@@ -94,8 +94,10 @@ onBeforeUnmount(dispose)
           <SBanner v-if="visibilityError" type="error" :title="visibilityError" />
           <ComplaintVisibilityFields v-model:visibility="visibilityDraft.visibility" v-model:summary="visibilityDraft.summary"
             v-model:details="visibilityDraft.details" v-model:selected-photo-ids="visibilityDraft.photoIds"
-            v-model:preview-open="visibilityPreview" :room-name="publicationRoom" :category="publicationCategory" :status="record.status" :photos="record.attachments"
-            :disabled="busy || !!error" confirm-label="确认公开并保存" hide-legend @confirm="confirmVisibility" />
+            v-model:preview-open="visibilityPreview"
+            :content="{ roomName: publicationRoom, category: publicationCategory, status: record.status, photos: record.attachments }"
+            :options="{ disabled: busy || !!error, confirmLabel: '确认公开并保存', hideLegend: true }"
+            @confirm="confirmVisibility" />
         </form>
       </section>
       <section v-if="record && !loading && !error && actions.length" class="owner-actions">
