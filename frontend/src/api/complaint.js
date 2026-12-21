@@ -27,3 +27,4 @@ export const replaceAdminComplaintPriorityMappings = body => request.put('/admin
 export const withdrawComplaint = (id, body) => request.post(`/complaints/${id}/withdraw`, body, { silent: true, timeout: 120000 })
 export const confirmComplaintFeedback = (id, body) => request.post(`/complaints/${id}/confirm`, body, { silent: true, timeout: 120000 })
 export const objectComplaintFeedback = (id, body) => request.post(`/complaints/${id}/object`, body, { silent: true, timeout: 120000 })
+export const respondComplaintFeedback = (id, body) => request.post(`/complaints/${id}/respond`, body, { silent: true, timeout: 120000 })

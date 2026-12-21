@@ -174,7 +174,7 @@ onUnmounted(()=>{disposed=true;++selectionSequence;++roomsRequest;++roomBarSeque
        <dt>使用中的座位</dt><dd>{{ overview.current.in_use_now }}</dd>
        <dt>使用比例</dt><dd>{{ ratioText(overview.current.usage_ratio) }}</dd>
        <dt>待处理投诉</dt><dd>{{ overview.current.complaint_todo_count }}</dd>
-       <dt>待确认投诉</dt><dd>{{ overview.current.complaint_awaiting_count }}</dd>
+       <dt>等待本人反馈</dt><dd>{{ overview.current.complaint_awaiting_count }}</dd>
       </dl>
      </template>
      <p v-else-if="!overviewLoading&&!overviewError" class="muted">暂无统计数据</p>

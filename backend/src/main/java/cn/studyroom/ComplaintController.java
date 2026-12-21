@@ -79,8 +79,8 @@ public class ComplaintController {
         return new ComplaintService.Publication((String) visibility,(String) summary,(String) details,
             ((List<?>) photos).stream().map(String.class::cast).toList());
     }
-    @PostMapping("/complaints/{id}/{action:withdraw|confirm|object}") Object action(HttpServletRequest req,@PathVariable long id,@PathVariable String action,@RequestBody Map<String,Object> body) {
-        var allowed=action.equals("object")?Set.of("version","operation_id","description"):Set.of("version","operation_id");Api.require(allowed.containsAll(body.keySet()),400,"投诉操作只接受版本、操作标识和本次允许的说明");for(String key:List.of("operation_id","description")) Api.require(!body.containsKey(key)||body.get(key)==null||body.get(key) instanceof String,400,key+"须为文本");Requests.ComplaintResponse request;try{request=json.convertValue(body,Requests.ComplaintResponse.class);}catch(IllegalArgumentException e){throw Api.fail(400,"投诉操作参数格式错误");}
+    @PostMapping("/complaints/{id}/{action:withdraw|confirm|object|respond}") Object action(HttpServletRequest req,@PathVariable long id,@PathVariable String action,@RequestBody Map<String,Object> body) {
+        var allowed=action.equals("object")?Set.of("version","operation_id","description"):action.equals("respond")?Set.of("version","operation_id","outcome","rating","description"):Set.of("version","operation_id");Api.require(allowed.containsAll(body.keySet()),400,"投诉操作只接受版本、操作标识和本次允许的说明");for(String key:List.of("operation_id","description","outcome")) Api.require(!body.containsKey(key)||body.get(key)==null||body.get(key) instanceof String,400,key+"须为文本");Object rating=body.get("rating");Api.require(!body.containsKey("rating")||rating==null||rating instanceof Integer||rating instanceof Long,400,"评分须为整数");Requests.ComplaintResponse request;try{request=json.convertValue(body,Requests.ComplaintResponse.class);}catch(IllegalArgumentException e){throw Api.fail(400,"投诉操作参数格式错误");}
         var result=workflow.action(WebSecurity.uid(req),id,action,request);if(result.status()!=200)throw Api.fail(result.status(),result.message(),result.details());return Api.ok(result.data());
     }
 }
