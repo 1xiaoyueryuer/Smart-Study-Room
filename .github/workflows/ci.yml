@@ -38,6 +38,9 @@ jobs:
       STUDYROOM_JWT_SECRET: ci-test-only-jwt-secret-0123456789abcdef
       STUDYROOM_SEED: 'false'
       STUDYROOM_SCHEDULER_ENABLED: 'false'
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: '0'
+      SPRING_DATASOURCE_HIKARI_IDLE_TIMEOUT: '10000'
+      JAVA_TOOL_OPTIONS: '-Dspring.test.context.cache.maxSize=16 -Dcom.zaxxer.hikari.housekeeping.periodMs=5000'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
