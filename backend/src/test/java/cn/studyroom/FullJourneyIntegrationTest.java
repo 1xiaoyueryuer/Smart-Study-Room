@@ -104,7 +104,7 @@ class FullJourneyIntegrationTest {
         at(10,7);call(post("/api/reservations/"+reportedReservation+"/checkin"),reporterToken,Map.of("seat_code",secondCode));
         at(10,8);call(post("/api/reservations/"+reportedReservation+"/checkout"),reporterToken,null);
         call(post("/api/admin/complaints/"+complaint+"/feedback"),adminToken,new Requests.ComplaintFeedback(3L,key(),"S31 public engineering handling result","S31 public handling basis"));
-        call(post("/api/complaints/"+complaint+"/confirm"),reporterToken,Map.of("version",4,"operation_id",key()));
+        call(post("/api/complaints/"+complaint+"/respond"),reporterToken,Map.of("version",4,"operation_id",key(),"outcome","resolved"));
         assertEquals("closed",db.one("SELECT status FROM complaints WHERE id=?",complaint).get("status"));assertEquals(1,db.count("SELECT count(*) FROM notifications WHERE complaint_id=? AND complaint_event_id IS NOT NULL AND type='complaint_feedback'",complaint));
         assertFalse(getData("/api/complaints/"+complaint,reporterToken).toString().contains(PRIVATE));
 

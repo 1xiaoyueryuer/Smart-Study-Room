@@ -1,6 +1,6 @@
 export const complaintTypes = { occupation: '预约与座位问题', service: '设施报修与服务反馈' }
 export const serviceKinds = { facility: '设施报修', other: '其他服务问题' }
-export const complaintStatuses = { submitted: '待受理', processing: '处理中', awaiting_confirmation: '待确认反馈', closed: '已结案', withdrawn: '已撤回' }
+export const complaintStatuses = { submitted: '待受理', processing: '处理中', processed: '已处理', awaiting_confirmation: '历史待确认反馈', closed: '已结案', withdrawn: '已撤回' }
 export const verificationOutcomes = { cooperated: '已配合纠正并提醒（不计违规）', identity_pending: '身份待核', unsubstantiated: '未查实', verified_refusal: '核实拒不配合（核实动作不自动登记）', service_verified: '服务事实已核实' }
 export const reservationStatuses = { pending: '待签到', checked_in: '使用中', completed: '已结束', cancelled: '已取消', unused_ended: '未使用结束', violation: '旧违约状态（历史）', temp_leave: '旧暂离状态（历史）' }
 
@@ -104,4 +104,4 @@ export function verificationPayload(form, detail) {
 }
 export function feedbackPayload(form) { const result = form.result.trim(), basis = form.basis.trim(); if (!result || result.length > 2000 || !basis || basis.length > 2000) throw new Error('正式反馈结果和公开依据均须1至2000字'); return { result, basis } }
 export function serviceProgressPayload(form) { const stage = form.stage, maintenance_channel = String(form.maintenance_channel || '').trim(), public_note = String(form.public_note || '').trim(), local = String(form.handed_off_at || ''); if (!['handoff', 'progress'].includes(stage)) throw new Error('维修进度类型无效'); if (!maintenance_channel || maintenance_channel.length > 150) throw new Error('请填写1至150字的现有维修渠道名称'); if (!public_note || public_note.length > 1000) throw new Error('请填写1至1000字的公开维修进度'); if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,6})?)?$/.test(local)) throw new Error('请填写交接时刻（校园时间，精度不超过微秒）'); return { stage, maintenance_channel, handed_off_at: local + (local.length === 16 ? ':00' : '') + '+08:00', public_note } }
-export function ownerComplaintActions(record) { if (!record || ['closed', 'withdrawn'].includes(record.status) || !Array.isArray(record.allowed_actions)) return []; return record.allowed_actions.filter(action => ['withdraw', 'confirm', 'object'].includes(action)) }
+export function ownerComplaintActions(record) { if (!record || ['closed', 'withdrawn'].includes(record.status) || !Array.isArray(record.allowed_actions)) return []; return record.allowed_actions.filter(action => ['withdraw', 'confirm', 'object', 'respond'].includes(action)) }

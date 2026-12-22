@@ -161,9 +161,9 @@ class NotificationIntegrationTest {
         long returnedId=Store.id(complaints.create(owner,report),"id");
         management.accept(admin,returnedId,new Requests.ComplaintAccept(version(returnedId),key(),"核对现场",null,null,null,null));
         workflow.feedback(admin,returnedId,new Requests.ComplaintFeedback(version(returnedId),key(),"已核查","现场记录"));
-        var objection=new Requests.ComplaintResponse(version(returnedId),key(),"PRIVATE objection");
-        assertEquals(200,workflow.action(owner,returnedId,"object",objection).status());
-        assertEquals(200,workflow.action(owner,returnedId,"object",objection).status());
+        var objection=new Requests.ComplaintResponse(version(returnedId),key(),"PRIVATE objection","unresolved",null);
+        assertEquals(200,workflow.action(owner,returnedId,"respond",objection).status());
+        assertEquals(200,workflow.action(owner,returnedId,"respond",objection).status());
 
         bookings.create(owner,new Requests.Reservation(seat,base.toString(),"10:00","11:00"));
         clock.set(base.atTime(10,15));
@@ -197,9 +197,9 @@ class NotificationIntegrationTest {
     }
     @Test void complaintFeedbackRoundsAndAutomaticClosureUseTheirActualEventIdentities()throws Exception{
         long id=Store.id(complaints.create(owner,new Requests.Complaint("service",null,room,"S27 engineering complaint",List.of(),key(),"other_service","环境卫生",null,null,null,null)),"id");management.accept(admin,id,new Requests.ComplaintAccept(version(id),key(),"工程模拟初步安排：先核对环境卫生问题，再说明后续处理。",null,null,null,null));var first=new Requests.ComplaintFeedback(version(id),key(),"First result","First verified public basis");workflow.feedback(admin,id,first);workflow.feedback(admin,id,first);
-        assertEquals(200,workflow.action(owner,id,"object",new Requests.ComplaintResponse(version(id),key(),"Engineering objection")).status());workflow.feedback(admin,id,new Requests.ComplaintFeedback(version(id),key(),"Second result","Second public basis"));clock.set(base.plusDays(7).atTime(9,0));workflow.settleExpired();workflow.settleExpired();
-        var rows=db.list("SELECT n.type,n.content,n.complaint_event_id,n.event_key,e.event_type,e.complaint_id FROM notifications n JOIN complaint_events e ON e.id=n.complaint_event_id WHERE n.complaint_id=? ORDER BY n.id",id);assertEquals(4,rows.size());assertEquals(2,rows.stream().filter(x->x.get("type").equals("complaint_feedback")).count());assertEquals(1,rows.stream().filter(x->x.get("type").equals("complaint_auto_closed")).count());assertEquals(1,rows.stream().filter(x->x.get("type").equals("complaint_initial_arrangement")).count());assertEquals(4,new HashSet<>(rows.stream().map(x->x.get("complaint_event_id")).toList()).size());assertEquals(4,new HashSet<>(rows.stream().map(x->x.get("event_key")).toList()).size());rows.forEach(x->assertEquals(id,Store.id(x,"complaint_id")));
-        assertEquals(2,rows.stream().filter(x->Store.text(x,"content").contains("确认截止："+base.plusDays(7)+" 09:00:00")).count());
+        assertEquals(200,workflow.action(owner,id,"respond",new Requests.ComplaintResponse(version(id),key(),"Engineering objection","unresolved",null)).status());workflow.feedback(admin,id,new Requests.ComplaintFeedback(version(id),key(),"Second result","Second public basis"));clock.set(base.plusDays(7).atTime(9,0));workflow.settleExpired();workflow.settleExpired();
+         var rows=db.list("SELECT n.type,n.content,n.complaint_event_id,n.event_key,e.event_type,e.complaint_id FROM notifications n JOIN complaint_events e ON e.id=n.complaint_event_id WHERE n.complaint_id=? ORDER BY n.id",id);assertEquals(4,rows.size());assertEquals(2,rows.stream().filter(x->Store.text(x,"type").equals("complaint_feedback")).count());assertEquals(1,rows.stream().filter(x->Store.text(x,"type").equals("complaint_auto_closed")).count());assertEquals(1,rows.stream().filter(x->Store.text(x,"type").equals("complaint_initial_arrangement")).count());assertEquals(4,new HashSet<>(rows.stream().map(x->x.get("complaint_event_id")).toList()).size());assertEquals(4,new HashSet<>(rows.stream().map(x->x.get("event_key")).toList()).size());rows.forEach(x->assertEquals(id,Store.id(x,"complaint_id")));
+         assertEquals(2,rows.stream().filter(x->Store.text(x,"content").contains("截止时间："+base.plusDays(7)+" 09:00:00")).count());
         // Proposed new typed-FK safety: another complaint/event or receiver must not fit.
         long otherComplaint=Store.id(complaints.create(owner,new Requests.Complaint("service",null,room,"Different engineering complaint",List.of(),key(),"other_service","环境卫生",null,null,null,null)),"id");Object event=rows.get(0).get("complaint_event_id");
         assertThrows(RuntimeException.class,()->db.update("INSERT INTO notifications(user_id,type,title,content,complaint_id,complaint_event_id,event_key) VALUES(?,'complaint_feedback','wrong event','wrong event',?,?,?)",owner,otherComplaint,event,"s27-wrong-complaint-event"));

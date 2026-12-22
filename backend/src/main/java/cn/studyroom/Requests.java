@@ -90,7 +90,10 @@ public final class Requests {
             @JsonProperty("identity_basis") String identityBasis,@JsonProperty("facts_confirmed") Boolean factsConfirmed,
             @JsonProperty("valid_reservation_confirmed") Boolean validReservationConfirmed) {}
     public record ComplaintFeedback(Long version,@JsonProperty("operation_id") String operationId,String result,String basis) {}
-    public record ComplaintResponse(Long version,@JsonProperty("operation_id") String operationId,String description) {}
+    public record ComplaintResponse(Long version,@JsonProperty("operation_id") String operationId,String description,
+                                    String outcome,Integer rating) {
+        public ComplaintResponse(Long version,String operationId,String description) { this(version,operationId,description,null,null); }
+    }
     public record ManualViolation(@JsonProperty("operation_id") String operationId,String reason) {}
     public record Appeal(@JsonProperty("operation_id") String operationId,String description,@JsonProperty("attachment_ids") java.util.List<String> attachmentIds) {}
     public record AppealReview(Long version,String decision,String reason,@JsonProperty("verification_note") String verificationNote,@JsonProperty("facts_confirmed") Boolean factsConfirmed) {}

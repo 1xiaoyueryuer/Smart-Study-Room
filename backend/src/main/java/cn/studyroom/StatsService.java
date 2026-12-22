@@ -157,7 +157,7 @@ public class StatsService {
         var args=new ArrayList<Object>();String roomFilter="";
         if(snapshot.room()!=null){roomFilter=" AND room_id=?";args.add(snapshot.room());}
         long todo=db.count("SELECT count(*) FROM complaints WHERE status IN('submitted','processing')"+roomFilter,args.toArray());
-        long awaiting=db.count("SELECT count(*) FROM complaints WHERE status='awaiting_confirmation'"+roomFilter,args.toArray());
+        long awaiting=db.count("SELECT count(*) FROM complaints WHERE status IN('processed','awaiting_confirmation')"+roomFilter,args.toArray());
         var result=new LinkedHashMap<String,Object>();result.put("open_available_seats",eligible.size());result.put("in_use_now",inUse);
         result.put("usage_ratio",eligible.isEmpty()?null:(double)inUse/eligible.size());result.put("complaint_todo_count",todo);result.put("complaint_awaiting_count",awaiting);
         return result;
