@@ -1,6 +1,5 @@
 <script setup>
-import { computed } from 'vue'
-
+import { useNumberInput } from '../../composables/useNumberInput.js'
 const props = defineProps({
   modelValue: { type: Number, default: 0 },
   min: { type: Number, default: -Infinity },
@@ -11,40 +10,7 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'change'])
 
-const display = computed(() => String(props.modelValue))
-
-function clamp(v) {
-  return Math.min(props.max, Math.max(props.min, v))
-}
-
-function commit(e) {
-  const parsed = Number(e.target.value)
-  if (!Number.isFinite(parsed)) {
-    e.target.value = display.value
-    return
-  }
-  const next = clamp(Math.trunc(parsed))
-  e.target.value = String(next)
-  if (next !== props.modelValue) {
-    emit('update:modelValue', next)
-    emit('change', next)
-  }
-}
-
-function stepBy(delta) {
-  if (props.disabled) return
-  const base = Number.isFinite(props.modelValue) ? props.modelValue : props.min
-  const next = clamp(base + delta)
-  if (next !== props.modelValue) {
-    emit('update:modelValue', next)
-    emit('change', next)
-  }
-}
-
-function onKeydown(e) {
-  if (e.key === 'ArrowUp') { e.preventDefault(); stepBy(props.step) }
-  else if (e.key === 'ArrowDown') { e.preventDefault(); stepBy(-props.step) }
-}
+const { display,clamp,commit,stepBy,onKeydown }=useNumberInput({props,emit})
 </script>
 
 <template>

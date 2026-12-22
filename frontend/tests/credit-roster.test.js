@@ -10,6 +10,7 @@ import {
   validCreditRoster,
   violationTypeText,
 } from '../src/composables/creditRoster.js'
+import * as creditRosterLogic from '../src/composables/useCreditRoster.js'
 
 const sample = () => ({
   server_now: '2026-12-16T10:00:00+08:00',
@@ -47,7 +48,8 @@ async function component(api) {
       : specifier.endsWith('/api/creditRoster') ? api
         : specifier.endsWith('/campusDateTime.js') ? { formatCampusDateTime: value => value ?? '—' }
           : specifier.endsWith('/creditRoster.js') ? { rosterCounts, rosterTabRows, validCreditRoster, violationTypeText }
-            : { default: {} }
+            : specifier.endsWith('/useCreditRoster.js') ? creditRosterLogic
+              : { default: {} }
     return new vm.SyntheticModule(Object.keys(values), function () {
       for (const [key, value] of Object.entries(values)) this.setExport(key, value)
     }, { context })
@@ -90,10 +92,11 @@ test('credit roster tabs stay separate and keyword matches campus id, username o
 
 test('admin navigation mounts credit roster under discipline and component loads validated data', async () => {
   const admin = await readFile(new URL('../src/views/admin/AdminView.vue', import.meta.url), 'utf8')
+  const workspace = await readFile(new URL('../src/composables/useAdminWorkspace.js', import.meta.url), 'utf8')
   const componentSource = await readFile(new URL('../src/components/admin/CreditRoster.vue', import.meta.url), 'utf8')
   assert.match(admin, /label:'纪律'[\s\S]*key:'creditRoster',label:'信誉名单'/)
   assert.match(admin, /<CreditRoster v-if="creditRosterMounted"/)
-  assert.match(admin, /if\(key==='creditRoster'\) creditRosterMounted\.value=true/)
+  assert.match(workspace, /if\s*\(key\s*===\s*'creditRoster'\)\s*creditRosterMounted\.value\s*=\s*true/)
   assert.doesNotMatch(componentSource, /按 BR-15 规则/)
   assert.doesNotMatch(componentSource, /数据时间：/)
 

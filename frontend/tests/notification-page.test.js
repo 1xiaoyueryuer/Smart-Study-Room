@@ -4,6 +4,9 @@ import vm from 'node:vm'
 import {readFile} from 'node:fs/promises'
 import * as vue from 'vue'
 import * as recordPage from '../src/composables/recordPage.js'
+import * as myReservationActions from '../src/composables/useMyReservationsActions.js'
+import * as myReservationsViewLogic from '../src/composables/useMyReservationsView.js'
+import * as notificationsCenterLogic from '../src/composables/useNotificationsCenter.js'
 import * as notificationPage from '../src/composables/notificationPage.js'
 import * as campusDateTime from '../src/composables/campusDateTime.js'
 import {hasCompletedReviewUsage,reviewNotificationTarget,reviewReservationParam} from '../src/composables/reviewManagement.js'
@@ -11,7 +14,7 @@ const scope=()=>({isLoggedIn:true,isOrdinary:true,user:{id:1,role:'student'},tok
 const item=(id=1,extra={})=>({id,type:'reservation_success',is_read:false,title:'工程模拟消息',content:'本人业务消息正文',created_at:'2026-10-30T20:00+08:00',reservation_id:id+10,...extra})
 const defaultCounts={total:350,unread:7,by_type:{reservation_success:300,legacy_unknown:50}}
 const response=(query,items=[item()],counts=defaultCounts,total=counts.total)=>({items,total,page:query.page,page_size:query.page_size,server_now:'2026-10-30T20:00+08:00',counts})
-async function moduleFor(source,mocks,extra={}){const context=vm.createContext({defineExpose(){},...extra}),module=new vm.SourceTextModule(source,{context});await module.link(specifier=>{const values=mocks[specifier]||(specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context})});await module.evaluate();return module.namespace}
+async function moduleFor(source,mocks,extra={}){const context=vm.createContext({defineExpose(){},...extra}),module=new vm.SourceTextModule(source,{context});await module.link(specifier=>{const values=mocks[specifier]||(specifier.endsWith('/useNotificationsCenter.js')?notificationsCenterLogic:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context})});await module.evaluate();return module.namespace}
 async function badge(api){const auth=scope(),watchers=[];const m=await moduleFor(await readFile(new URL('../src/stores/notification.js',import.meta.url),'utf8'),{pinia:{defineStore:(name,setup)=>setup},vue:{ref:vue.ref,watch:(getter,cb)=>watchers.push(cb)},'../api/notification':{unreadCount:api},'./auth':{useAuthStore:()=>auth}});return {...m.useNotificationStore(),auth,watchers}}
 async function page(overrides={}){
  const auth=scope(),cleanup=[],mounted=[],calls=[]
@@ -34,7 +37,7 @@ async function page(overrides={}){
   '../api/notification':api,
   '../stores/notification':{useNotificationStore:()=>store},
   '../stores/auth':{useAuthStore:()=>auth},
-  '../composables/recordPage.js':recordPage,
+  '../composables/recordPage.js':recordPage,'../composables/useMyReservationsActions.js':myReservationActions,
   '../composables/reviewManagement.js':{reviewNotificationTarget},
   '../composables/notificationPage.js':notificationPage,
   '../composables/campusDateTime.js':campusDateTime
@@ -171,9 +174,15 @@ test('restriction notice formats persisted ISO deadlines as campus time to secon
  assert.equal(notificationPage.restrictionNoticeOf({...notice,content:'损坏的限制通知'}),null)
  assert.equal(notificationPage.notificationContent({...notice,content:'历史限制截止：2026-12-14T10:45:32.869980+08'}),'历史限制截止：2026-12-14 10:45:32')
  assert.equal(notificationPage.notificationContent({...notice,type:'system',content:'系统记录：2026-12-14T10:45:32.869980+08'}),'系统记录：2026-12-14T10:45:32.869980+08')
- const source=await readFile(new URL('../src/views/NotificationsView.vue',import.meta.url),'utf8')
+ const source=(await Promise.all(['../src/views/NotificationsView.vue','../src/components/NotificationDetailPanel.vue'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
  assert.match(source,/需要取消预约或提交申诉时/);assert.match(source,/较早的消息如果没有相关事项入口/);assert.match(source,/@click="refreshMessages\(\)">检查已读状态/)
  assert.match(source,/v-if="selectedRestrictionNotice"/);assert.match(source,/限制截止时间/);assert.doesNotMatch(source,/无可靠关联的历史消息不根据正文猜测目标|数量汇总覆盖本人的全部消息/)
+})
+test('notification detail keeps only the cancel reservation entry when both links open the same page',async()=>{
+ const source=await readFile(new URL('../src/components/NotificationDetailPanel.vue',import.meta.url),'utf8')
+ assert.match(source,/<RouterLink v-if="cancelLink\(selected\)"[^>]*>查看并取消预约<\/RouterLink>/)
+ assert.match(source,/<RouterLink v-else-if="reservationTarget\(selected\)"[^>]*>查看我的预约<\/RouterLink>/)
+ assert.equal((source.match(/>查看我的预约<\/RouterLink>/g)||[]).length,1)
 })
 test('typed business targets cannot be guessed from body or fabricated derived IDs',()=>{
  assert.equal(notificationPage.reservationTarget(item()).query.reservation_id,'11');assert.equal(notificationPage.reservationTarget({type:'reservation_success',content:'预约#99',business_type:'reservation',business_id:99}),null);assert.equal(notificationPage.appealTarget({type:'appeal_reviewed',content:'申诉#3'}),null);assert.equal(notificationPage.complaintTarget({type:'complaint_feedback',complaint_id:'8'}),null)
@@ -185,5 +194,5 @@ test('typed business targets cannot be guessed from body or fabricated derived I
 })
 test('reservation and review deep links read independent owner records',async()=>{
  const mounted=[],calls=[],route={query:{reservation_id:'99',review_reservation_id:'70'}},source=(await readFile(new URL('../src/views/MyReservationsView.vue',import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0]
- const m=await moduleFor(source+'\nexport {reviewEditor,linkedReservation,linkedError,refreshAll}',{vue:{...vue,watch(){},onMounted:fn=>mounted.push(fn),onBeforeUnmount(){}},'vue-router':{useRoute:()=>route,useRouter:()=>({push(){}})},'../composables/reviewManagement.js':{hasCompletedReviewUsage,reviewReservationParam},'../composables/checkinDeadline.js':{checkinDeadlineOf:()=>null,deadlineLabel:()=>''},'../composables/recordPage.js':recordPage,'../components/ui/feedback':{message:{success(){}},confirmDialog:async()=>{}},'../api/reservation':{listMyReservations:async query=>({data:{items:[{id:1,status:'pending'}],total:45,page:query.page,page_size:10,server_now:'2026-10-30T20:00+08:00'}}),getReservation:async id=>{calls.push(['single',id]);return{data:{id,status:'completed',allowed_actions:[],usage_record:{id:2}}}},cancelReservation:async()=>{},abandonReservation:async()=>{},checkoutReservation:async()=>{}},'../composables/campusDateTime.js':campusDateTime});m.reviewEditor.value={open:async id=>calls.push(['review',id])};await mounted[0]();assert.equal(m.linkedReservation.value.id,99);assert.deepEqual(calls,[['single',99],['review',70]])
+ const m=await moduleFor(source+'\nexport {reviewEditor,linkedReservation,linkedError,refreshAll}',{vue:{...vue,watch(){},onMounted:fn=>mounted.push(fn),onBeforeUnmount(){}},'vue-router':{useRoute:()=>route,useRouter:()=>({push(){}})},'../composables/reviewManagement.js':{hasCompletedReviewUsage,reviewReservationParam},'../composables/checkinDeadline.js':{checkinDeadlineOf:()=>null,deadlineLabel:()=>''},'../composables/recordPage.js':recordPage,'../composables/useMyReservationsActions.js':myReservationActions,'../composables/useMyReservationsView.js':myReservationsViewLogic,'../components/ui/feedback':{message:{success(){}},confirmDialog:async()=>{}},'../api/reservation':{listMyReservations:async query=>({data:{items:[{id:1,status:'pending'}],total:45,page:query.page,page_size:10,server_now:'2026-10-30T20:00+08:00'}}),getReservation:async id=>{calls.push(['single',id]);return{data:{id,status:'completed',allowed_actions:[],usage_record:{id:2}}}},cancelReservation:async()=>{},abandonReservation:async()=>{},checkoutReservation:async()=>{}},'../composables/campusDateTime.js':campusDateTime});m.reviewEditor.value={open:async id=>calls.push(['review',id])};await mounted[0]();assert.equal(m.linkedReservation.value.id,99);assert.deepEqual(calls,[['single',99],['review',70]])
 })

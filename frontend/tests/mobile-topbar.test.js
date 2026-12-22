@@ -10,17 +10,22 @@ async function loadTopbar(overrides = {}) {
   const emits = []
   const closes = []
   const props = reactive({
-    sidebarCollapsed: true,
-    atTop: true,
-    menus: [
-      { index: '/', title: '首页', icon: 'home' },
-      { index: '/mine', title: '我的预约', icon: 'reservations' },
-      { index: '/admin', title: '管理端', icon: 'admin' }
-    ],
-    currentPath: '/',
-    pageTitle: '首页',
-    titleProgress: 0,
-    ...overrides
+    navigation: {
+      menus: [
+        { index: '/', title: '首页', icon: 'home' },
+        { index: '/mine', title: '我的预约', icon: 'reservations' },
+        { index: '/admin', title: '管理端', icon: 'admin' }
+      ],
+      currentPath: '/',
+      ...(overrides.navigation || {})
+    },
+    display: {
+      sidebarCollapsed: true,
+      atTop: true,
+      pageTitle: '首页',
+      titleProgress: 0,
+      ...(overrides.display || {})
+    }
   })
   const source = (await readFile(new URL('../src/components/MobileTopbar.vue', import.meta.url), 'utf8')).split('<script setup>')[1].split('</script>')[0]
   const context = vm.createContext({ console })
@@ -28,7 +33,7 @@ async function loadTopbar(overrides = {}) {
   await module.link(specifier => {
     const exports = specifier === 'vue'
       ? { computed, ref, watch }
-      : specifier === './AppIcon.vue' || specifier === './HeaderPanel.vue'
+      : specifier === './AppIcon.vue' || specifier === './HeaderPanel.vue' || specifier === './MobileQuickMenu.vue'
         ? { default: {} }
         : null
     assert.ok(exports, `Unmocked import: ${specifier}`)
@@ -47,7 +52,7 @@ async function loadTopbar(overrides = {}) {
 test('quick navigation hides the page you are already on and follows path changes', async () => {
   const { page, props } = await loadTopbar()
   assert.deepEqual(Array.from(page.quickMenus.value, item => item.index), ['/mine', '/admin'])
-  props.currentPath = '/mine'
+  props.navigation.currentPath = '/mine'
   await flush()
   assert.deepEqual(Array.from(page.quickMenus.value, item => item.index), ['/', '/admin'])
 })
@@ -69,17 +74,17 @@ test('navigating closes the quick menu and forwards the target path', async () =
 test('a path change collapses the open quick menu', async () => {
   const { page, props, closes } = await loadTopbar()
   page.isMenuOpen.value = true
-  props.currentPath = '/admin'
+  props.navigation.currentPath = '/admin'
   await flush()
   assert.equal(closes.length, 1, '切到新页面后快捷菜单应收起')
 })
 
 test('expanding the sidebar collapses the quick menu while collapsing it does not force another close', async () => {
   const { page, props, closes } = await loadTopbar()
-  props.sidebarCollapsed = false
+  props.display.sidebarCollapsed = false
   await flush()
   assert.equal(closes.length, 1, '侧栏展开时收起快捷菜单')
-  props.sidebarCollapsed = true
+  props.display.sidebarCollapsed = true
   await flush()
   assert.equal(closes.length, 1, '侧栏收起不需要重复关闭')
 })

@@ -7,14 +7,12 @@ import SSelect from './ui/SSelect.vue'
 
 const props = defineProps({
   modelValue: { type: Object, required: true },
-  fields: { type: Array, required: true },
-  disabled: Boolean,
-  splitDates: Boolean
+  config: { type: Object, required: true }
 })
 const emit = defineEmits(['update:modelValue', 'apply'])
 const dateValidity = ref({})
 const hasInvalidDate = computed(() =>
-  props.splitDates && props.fields.some(field => field.type === 'date' && dateValidity.value[field.key] === false)
+  props.config.splitDates && props.config.fields.some(field => field.type === 'date' && dateValidity.value[field.key] === false)
 )
 
 function change(key, value) {
@@ -22,7 +20,7 @@ function change(key, value) {
 }
 
 function apply() {
-  if (!props.disabled && !hasInvalidDate.value) emit('apply')
+  if (!props.config.disabled && !hasInvalidDate.value) emit('apply')
 }
 
 function applyOnEnter(event) {
@@ -40,13 +38,13 @@ function applyOnEnter(event) {
     role="group"
     @keydown.enter="applyOnEnter"
   >
-    <template v-for="field in fields" :key="field.key">
+    <template v-for="field in config.fields" :key="field.key">
       <RecordDateFilter
-        v-if="splitDates && field.type === 'date'"
+        v-if="config.splitDates && field.type === 'date'"
         class="record-filter record-filter--date"
         :model-value="modelValue[field.key] ?? ''"
         :label="field.label"
-        :disabled="disabled"
+        :disabled="config.disabled"
         @validity-change="dateValidity[field.key] = $event"
         @update:model-value="change(field.key, $event)"
       />
@@ -56,7 +54,7 @@ function applyOnEnter(event) {
           v-if="field.options"
           :model-value="modelValue[field.key] ?? ''"
           :options="field.options"
-          :disabled="disabled || field.disabled"
+          :disabled="config.disabled || field.disabled"
           :searchable="field.searchable"
           @update:model-value="change(field.key, $event)"
         />
@@ -64,12 +62,12 @@ function applyOnEnter(event) {
           v-else
           :model-value="modelValue[field.key] ?? ''"
           :type="field.type || 'text'"
-          :disabled="disabled"
+          :disabled="config.disabled"
           @update:model-value="change(field.key, $event)"
         />
       </label>
     </template>
-    <SButton class="apply-filter" type="button" :disabled="disabled || hasInvalidDate" @click="apply">应用筛选</SButton>
+    <SButton class="apply-filter" type="button" :disabled="config.disabled || hasInvalidDate" @click="apply">应用筛选</SButton>
   </div>
 </template>
 

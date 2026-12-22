@@ -1,24 +1,21 @@
 <script setup>
 defineProps({
-  title: { type: String, required: true },
-  status: { type: String, default: '' },
-  statusTone: { type: String, default: '' },
-  rows: { type: Array, default: () => [] }
+  card: { type: Object, required: true }
 })
 </script>
 <template>
   <article class="summary-record">
     <header class="record-heading">
       <div class="record-title">
-        <h4>{{ title }}</h4>
-        <span v-if="status" class="record-status" :class="statusTone ? `record-status--${statusTone}` : null">
-          {{ status }}
+        <h4>{{ card.title }}</h4>
+        <span v-if="card.status" class="record-status" :class="card.statusTone ? `record-status--${card.statusTone}` : null">
+          {{ card.status }}
         </span>
       </div>
     </header>
     <table class="record-table summary-table">
       <tbody>
-        <tr v-for="row in rows" :key="row.label">
+        <tr v-for="row in card.rows" :key="row.label">
           <th>{{ row.label }}</th>
           <td :class="{ 'public-reason': row.wrap }">{{ row.value }}</td>
         </tr>

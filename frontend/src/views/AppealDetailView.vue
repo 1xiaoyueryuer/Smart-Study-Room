@@ -1,33 +1,14 @@
 <script setup>
-import {onBeforeUnmount,ref,watch} from 'vue'
+import {onBeforeUnmount,watch} from 'vue'
 import {getAppeal} from '../api/appeal'
 import {validAppealDetail} from '../composables/appealForm.js'
+import {useAppealDetail} from '../composables/useAppealDetail.js'
 import AppealRecord from '../components/AppealRecord.vue'
 import SButton from '../components/ui/SButton.vue'
 import SBanner from '../components/ui/SBanner.vue'
-const props=defineProps({id:{type:[String,Number],required:true}}),record=ref(null),loading=ref(false),error=ref('');let alive=true,sequence=0
-async function load() {
-  const ticket = ++sequence, id = props.id
-  loading.value = true
-  error.value = ''
-  record.value = null
-  try {
-    const response = await getAppeal(id)
-    if (!alive || ticket !== sequence) return
-    if (validAppealDetail(response.data) && String(response.data.id) === String(id)) {
-      record.value = response.data
-    } else {
-      error.value = '暂时无法显示这条申诉。'
-    }
-  } catch (failure) {
-    if (alive && ticket === sequence) {
-      error.value = failure.status === 404 ? '找不到这条申诉。' : '暂时无法加载申诉详情。'
-    }
-  } finally {
-    if (alive && ticket === sequence) loading.value = false
-  }
-}
-watch(()=>props.id,load,{immediate:true});onBeforeUnmount(()=>{alive=false;sequence++})
+const props=defineProps({id:{type:[String,Number],required:true}})
+const {record,loading,error,load,dispose}=useAppealDetail({getId:()=>props.id,getAppeal,validAppealDetail})
+watch(()=>props.id,load,{immediate:true});onBeforeUnmount(dispose)
 </script>
 <template>
   <div class="page-view appeal-detail">

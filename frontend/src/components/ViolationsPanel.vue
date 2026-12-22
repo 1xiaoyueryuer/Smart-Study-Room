@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { listMyViolations,getMyViolation } from '../api/violation'
 import SButton from './ui/SButton.vue'
@@ -10,28 +10,28 @@ import {createRecordPager,recordFields} from '../composables/recordPage.js'
 import RecordFilters from '../components/RecordFilters.vue'
 import RecordPageControls from '../components/RecordPageControls.vue'
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
+import { violationLabels } from '../composables/recordLabels.js'
+import { useViolationsPanel } from '../composables/useViolationsPanel.js'
 const props = defineProps({ autoLoad: { type:Boolean, default:true } })
 const route = useRoute()
-const pager=createRecordPager(listMyViolations),fields=recordFields('violation')
-const {items,loading,error,loaded,filters,snapshot,snapshotQuery}=pager
-const linked=ref(null),linkedError=ref('')
-const typeLabels = { abandon:'开始后主动放弃', no_show:'超时未签到', occupation_refusal:'核实拒不配合占座' }
-const linkedId = computed(() => {const value=String(route.query.violation_id||'');return /^[1-9]\d*$/.test(value)&&Number.isSafeInteger(Number(value))?Number(value):null})
-const linkedRecord=computed(()=>linked.value)
-const displayItems=computed(()=>items.value)
-async function focusLinked() {if(!linkedRecord.value)return;await nextTick();if(!alive||typeof document==='undefined')return;const element=document.getElementById(`violation-${linkedId.value}`);element?.scrollIntoView({block:'center'});element?.focus({preventScroll:true})}
-let sequence=0,alive=true
-async function readLinked(){const id=linkedId.value,ticket=++sequence;linked.value=null;linkedError.value='';if(!id)return;try{const {data}=await getMyViolation(id);if(!alive||ticket!==sequence)return;if(data?.id!==id)throw new Error('关联违规返回不完整');linked.value=data}catch(e){if(alive&&ticket===sequence)linkedError.value=e.message}}
+const typeLabels = violationLabels
+const {
+  pager,fields,items,loading,error,loaded,filters,snapshot,snapshotQuery,
+  linkedError,linkedId,linkedRecord,displayItems,
+  focusLinked,readLinked,refresh,dispose
+}=useViolationsPanel({
+  route,listMyViolations,getMyViolation,createRecordPager,recordFields,
+  getDocument:()=>typeof document==='undefined'?null:document
+})
 watch(linkedId,async()=>{await readLinked();await focusLinked()})
-async function refresh(){await Promise.all([pager.refresh(),readLinked()]);await focusLinked()}
 onMounted(() => { if (props.autoLoad) void refresh() })
-onBeforeUnmount(()=>{alive=false;sequence++;pager.dispose()})
+onBeforeUnmount(()=>{dispose()})
 defineExpose({ refresh })
 </script>
 <template>
   <section id="violations" class="card">
     <div class="card-title-row"><h3>违规记录</h3><SButton size="sm" :loading="loading" @click="refresh">刷新</SButton></div>
-    <RecordFilters v-model="filters" :fields="fields" split-dates :disabled="loading" @apply="pager.apply"/>
+    <RecordFilters v-model="filters" :config="{ fields, splitDates: true, disabled: loading }" @apply="pager.apply"/>
     <SBanner v-if="linkedError" type="error" title="暂时无法打开这条违规记录">
       <SButton size="sm" :disabled="loading" @click="refresh">重新查看</SButton>
     </SBanner>

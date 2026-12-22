@@ -1,7 +1,8 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref, useId, watch } from 'vue'
+import { onMounted, onUnmounted, ref, useId, watch } from 'vue'
 import AppIcon from './AppIcon.vue'
 import { activeHeaderPanel } from '../composables/headerPanel'
+import { useHeaderPanel } from '../composables/useHeaderPanel.js'
 
 defineProps({ title: String, icon: { type: String, default: 'info' }, width: { type: Number, default: 340 } })
 const emit = defineEmits(['toggle'])
@@ -9,24 +10,13 @@ const id = useId()
 const root = ref(null)
 const trigger = ref(null)
 const content = ref(null)
-const height = ref(42)
-const open = computed(() => activeHeaderPanel.value === id)
-let observer
-function close(restore = false) {
-  if (!open.value) return
-  activeHeaderPanel.value = null
-  if (restore) trigger.value?.focus({ preventScroll: true })
-}
-function toggle() { activeHeaderPanel.value = open.value ? null : id }
-function outside(event) { if (!root.value?.contains(event.target)) close() }
-function focusOut(event) { if (event.relatedTarget && !root.value?.contains(event.relatedTarget)) close() }
-watch(open, (val) => emit('toggle', val), { immediate: true })
-onMounted(() => {
-  observer = new ResizeObserver(() => { height.value = Math.ceil(content.value.getBoundingClientRect().height) + 2 })
-  observer.observe(content.value)
-  document.addEventListener('pointerdown', outside)
+const { height,open,close,toggle,outside,focusOut,start,stop }=useHeaderPanel({
+  emit,id,activeHeaderPanel,documentRef:document,ResizeObserverClass:ResizeObserver,
+  getRoot:()=>root.value,getTrigger:()=>trigger.value,getContent:()=>content.value
 })
-onUnmounted(() => { close(); observer?.disconnect(); document.removeEventListener('pointerdown', outside) })
+watch(open, (val) => emit('toggle', val), { immediate: true })
+onMounted(start)
+onUnmounted(() => { close(); stop() })
 defineExpose({ close, open })
 </script>
 

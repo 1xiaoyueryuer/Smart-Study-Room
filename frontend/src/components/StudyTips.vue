@@ -1,21 +1,19 @@
 <script setup>
 import { ref, onMounted, onUnmounted, useId } from 'vue'
 import AppIcon from './AppIcon.vue'
+import { useStudyTips } from '../composables/useStudyTips.js'
 
 defineProps({ title: { type: String, default: '使用小贴士' } })
-const open = ref(false)
 const root = ref(null)
 const trigger = ref(null)
 const panelId = useId()
-function toggle() { open.value = !open.value }
-function close(restore = true) {
-  open.value = false
-  if (restore) trigger.value?.focus({ preventScroll: true })
-}
-function outside(event) { if (open.value && !root.value?.contains(event.target)) close(false) }
-function focusOut(event) { if (open.value && event.relatedTarget && !root.value?.contains(event.relatedTarget)) close(false) }
-onMounted(() => document.addEventListener('pointerdown', outside))
-onUnmounted(() => document.removeEventListener('pointerdown', outside))
+const { open, toggle, close, outside, focusOut, start, stop } = useStudyTips({
+  documentRef: document,
+  getRoot: () => root.value,
+  getTrigger: () => trigger.value
+})
+onMounted(start)
+onUnmounted(stop)
 </script>
 
 <template>

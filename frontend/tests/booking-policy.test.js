@@ -99,7 +99,21 @@ test('read-only availability browsing lists only open seats with windows', () =>
 })
 
 test('BookingView uses fixed start + duration + optional preference and no strategy selector', async () => {
-  const source = await readFile(new URL('../src/views/BookingView.vue', import.meta.url), 'utf8')
+  const source = (await Promise.all([
+    '../src/views/BookingView.vue',
+    '../src/components/BookingLocationBar.vue',
+    '../src/components/BookingFilterPanel.vue',
+    '../src/components/BookingSeatGrid.vue',
+    '../src/components/BookingSeatCard.vue',
+    '../src/composables/useBookingEligibility.js',
+    '../src/composables/useBookingSeatQuery.js',
+    '../src/composables/useBookingLocation.js',
+    '../src/composables/useBookingSeatPresentation.js',
+    '../src/composables/useBookingSubmission.js',
+    '../src/composables/useBookingPolicy.js',
+    '../src/composables/useBookingSearchOptions.js',
+    '../src/composables/useBookingSeatActions.js'
+  ].map(file => readFile(new URL(file, import.meta.url), 'utf8')))).join(' ')
   assert.match(source, /座位偏好（可选）/)
   assert.match(source, /靠窗/)
   assert.match(source, /插座/)
@@ -110,7 +124,7 @@ test('BookingView uses fixed start + duration + optional preference and no strat
   assert.match(source, /restrictionFailure\.value = null/)
   assert.match(source, /getBookingEligibility/)
   assert.match(source, /activeRestrictions/)
-  assert.match(source, /restricted \|\| !policy/)
+  assert.match(source, /status\.restricted \|\| !form\.policy/)
   assert.doesNotMatch(source, /找座方案/)
   assert.doesNotMatch(source, /strategyOptions/)
   assert.match(source, /normalizeStartTime\(searchStart\.value\)/)
@@ -119,9 +133,9 @@ test('BookingView uses fixed start + duration + optional preference and no strat
   assert.match(source, /startMinute < openingHour \* 60 \|\| startMinute > lastStartHour \* 60/)
   assert.doesNotMatch(source, /formatCampusDateTime\(window\.(?:available|suggested)_/)
   assert.match(source, /buildBrowseWindowRows\(seats\.value, room\.value\?\.enabled\)/)
-  assert.match(source, /:browsing-only="readOnlyBrowse"/)
-  assert.match(source, /presentation === 'list' && !loading && !mapError && \(readOnlyBrowse \? browseWindows\.length : results\.length\)/)
-  assert.match(source, /:disabled="submitting \|\| !room \|\| loading \|\| mapError \|\| !seats\.length" aria-label="打开 3D 座位浏览"/)
+  assert.match(source, /browsingOnly: readOnlyBrowse/)
+  assert.match(source, /roomState\.presentation === 'list' && !roomState\.loading && !roomState\.mapError && \(roomState\.readOnlyBrowse \? seatData\.browseWindows\.length : seatData\.results\.length\)/)
+  assert.match(source, /:disabled="roomState\.submitting \|\| !roomState\.room \|\| roomState\.loading \|\| roomState\.mapError \|\| !seatData\.seats\.length" aria-label="打开 3D 座位浏览"/)
 })
 
 test('availability snapshot supplies the current server time and room opening schedule', () => {

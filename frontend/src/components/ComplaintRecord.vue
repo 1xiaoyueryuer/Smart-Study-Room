@@ -7,9 +7,7 @@ import { formatCampusDateTime } from '../composables/campusDateTime.js'
 
 const props = defineProps({
   record: { type: Object, required: true },
-  targetProgress: { type: Object, default: null },
-  compact: { type: Boolean, default: false },
-  management: Boolean
+  view: { type: Object, default: () => ({}) }
 })
 // 单行「问题：回答」的说明按字段行展示；多行说明保持正文段落
 const descriptionField = computed(() => parseDescriptionField(props.record?.description))
@@ -57,7 +55,7 @@ function eventLabel(event) {
       </p>
     </section>
 
-    <ServiceTargetSummary :record="record" :progress="targetProgress" :compact="compact" />
+    <ServiceTargetSummary :record="record" :progress="view.targetProgress" :compact="view.compact" />
 
     <section v-if="record.service_kind === 'facility_repair'" class="record-section">
       <h4>报修信息</h4>
@@ -104,9 +102,9 @@ function eventLabel(event) {
 
     <details v-if="record.attachment_count" class="record-section attachments-section">
       <summary>照片材料（{{ record.attachment_count }}张）</summary>
-      <p v-if="!record.attachments?.length" class="muted">{{ management ? '照片仅受理管理员可见。' : '照片暂时无法显示。' }}</p>
+      <p v-if="!record.attachments?.length" class="muted">{{ view.management ? '照片仅受理管理员可见。' : '照片暂时无法显示。' }}</p>
       <div v-else class="attachments">
-        <ProtectedAttachment v-for="(attachment, index) in record.attachments" :key="attachment.id" :attachment="attachment" :photo-number="management ? undefined : index + 1" />
+        <ProtectedAttachment v-for="(attachment, index) in record.attachments" :key="attachment.id" :source="{ attachment }" :display="{ photoNumber: view.management ? undefined : index + 1 }" />
       </div>
     </details>
 
