@@ -262,27 +262,29 @@ def main():
     check('已受理后原提交重放返回真实进度',status == 200 and replayed_service['data']['replayed'] is True and replayed_service['data']['status'] == 'processing')
     status, reminders = call('GET','/reminders/mine',token=student)
     check('本人提醒明确不计违规且不泄投诉来源',status == 200 and all(item['counts_as_violation'] is False and not any(key in item for key in ('complaint_id','reporter','private_note','identity_basis')) for item in reminders['data']))
-    feedback_req = {'version':verified['data']['complaint']['version'],'operation_id':str(uuid.uuid4()),'result':'API工程模拟：服务处理结果待本人确认','basis':'工程测试核实记录，仅验证流程，不代表真实现场处理'}
+    feedback_req = {'version':verified['data']['complaint']['version'],'operation_id':str(uuid.uuid4()),'result':'API工程模拟：服务处理结果待本人反馈','basis':'工程测试核实记录，仅验证流程，不代表真实现场处理'}
     status, feedback = call('POST',f'/admin/complaints/{service_id}/feedback',feedback_req,admin)
-    check('正式反馈转待确认并给出七天',status == 200 and feedback['data']['complaint']['status'] == 'awaiting_confirmation')
+    check('发送处理结果进入已处理并给出七天反馈期',status == 200 and feedback['data']['complaint']['status'] == 'processed')
     first_feedback = feedback['data']['complaint']['current_feedback']
     first_target = feedback['data']['complaint']['service_target']
-    check('正式反馈不重写已完成的受理目标',first_target['status'] == 'completed' and first_target['completed_at'] == accepted_target['completed_at'] and first_target['due_at'] == service_target['due_at'] and first_target['remaining_seconds'] is None)
-    check('确认期从本次反馈精确起算7乘24小时',datetime.fromisoformat(first_feedback['deadline']) - datetime.fromisoformat(first_feedback['feedback_at']) == timedelta(days=7))
-    objection = {'version':feedback['data']['complaint']['version'],'operation_id':str(uuid.uuid4()),'description':'API工程模拟：补充异议，要求继续核查'}
-    check('他人不能替本人提交异议',call('POST',f'/complaints/{service_id}/object',objection,other)[0] == 403)
-    status, objected = call('POST',f'/complaints/{service_id}/object',objection,student)
-    check('本人异议回到处理中',status == 200 and objected['data']['complaint']['status'] == 'processing')
-    status, feedback_again = call('POST',f'/admin/complaints/{service_id}/feedback',{**feedback_req,'version':objected['data']['complaint']['version'],'operation_id':str(uuid.uuid4()),'result':'API工程模拟：继续核查后的新反馈'},admin)
-    check('再次反馈生成新一轮并保留旧反馈',status == 200 and feedback_again['data']['complaint']['current_feedback']['id'] != first_feedback['id'])
+    check('发送处理结果不重写已完成的受理目标',first_target['status'] == 'completed' and first_target['completed_at'] == accepted_target['completed_at'] and first_target['due_at'] == service_target['due_at'] and first_target['remaining_seconds'] is None)
+    check('反馈期从本次处理结果精确起算7乘24小时',datetime.fromisoformat(first_feedback['deadline']) - datetime.fromisoformat(first_feedback['feedback_at']) == timedelta(days=7))
+    unresolved_req = {'version':feedback['data']['complaint']['version'],'operation_id':str(uuid.uuid4()),'outcome':'unresolved','description':'API工程模拟：处理结果仍未解决，需继续核查'}
+    check('他人不能替本人反馈处理结果',call('POST',f'/complaints/{service_id}/respond',unresolved_req,other)[0] == 403)
+    status, unresolved = call('POST',f'/complaints/{service_id}/respond',unresolved_req,student)
+    check('未解决反馈回到处理中并保留说明',status == 200 and unresolved['data']['complaint']['status'] == 'processing' and any(event.get('type') == 'objected' and event.get('description') == unresolved_req['description'] for event in unresolved['data']['complaint']['events']))
+    status, unresolved_again = call('POST',f'/complaints/{service_id}/respond',unresolved_req,student)
+    check('未解决反馈原操作重试幂等',status == 200 and unresolved_again['data']['replayed'] is True and unresolved_again['data']['complaint']['status'] == 'processing')
+    status, feedback_again = call('POST',f'/admin/complaints/{service_id}/feedback',{**feedback_req,'version':unresolved['data']['complaint']['version'],'operation_id':str(uuid.uuid4()),'result':'API工程模拟：继续核查后的新处理结果'},admin)
+    check('再次发送处理结果生成新一轮并保留旧反馈',status == 200 and feedback_again['data']['complaint']['status'] == 'processed' and feedback_again['data']['complaint']['current_feedback']['id'] != first_feedback['id'])
     latest_feedback = feedback_again['data']['complaint']['current_feedback']
-    check('异议后新反馈不重启首次反馈目标',feedback_again['data']['complaint']['service_target']['completed_at'] == first_target['completed_at'] and feedback_again['data']['complaint']['service_target']['due_at'] == first_target['due_at'])
-    check('新一轮仍按本次反馈起算七天',datetime.fromisoformat(latest_feedback['deadline']) - datetime.fromisoformat(latest_feedback['feedback_at']) == timedelta(days=7))
-    confirmation = {'version':feedback_again['data']['complaint']['version'],'operation_id':str(uuid.uuid4())}
-    status, confirmed = call('POST',f'/complaints/{service_id}/confirm',confirmation,student)
-    check('本人确认结案保留真实关闭类型',status == 200 and confirmed['data']['complaint']['status'] == 'closed' and confirmed['data']['complaint']['closure_type'] == 'confirmed')
-    status, confirmation_again = call('POST',f'/complaints/{service_id}/confirm',confirmation,student)
-    check('确认原操作重试不重复结案',status == 200 and confirmation_again['data']['replayed'] is True)
+    check('未解决后新反馈不重启首次受理目标',feedback_again['data']['complaint']['service_target']['completed_at'] == first_target['completed_at'] and feedback_again['data']['complaint']['service_target']['due_at'] == first_target['due_at'])
+    check('新一轮仍按本次处理结果起算七天',datetime.fromisoformat(latest_feedback['deadline']) - datetime.fromisoformat(latest_feedback['feedback_at']) == timedelta(days=7))
+    resolved_req = {'version':feedback_again['data']['complaint']['version'],'operation_id':str(uuid.uuid4()),'outcome':'resolved','rating':5}
+    status, resolved = call('POST',f'/complaints/{service_id}/respond',resolved_req,student)
+    check('已解决反馈结案并保存可选评分',status == 200 and resolved['data']['complaint']['status'] == 'closed' and resolved['data']['complaint']['current_feedback']['response_type'] == 'confirmed' and resolved['data']['complaint']['current_feedback']['response_rating'] == 5)
+    status, resolved_again = call('POST',f'/complaints/{service_id}/respond',resolved_req,student)
+    check('已解决反馈原操作重试不重复结案',status == 200 and resolved_again['data']['replayed'] is True)
     status, retractable = call('POST','/complaints',{**service_req,'description':'API工程模拟：未受理撤回验证','operation_id':str(uuid.uuid4())},student)
     check('撤回测试记录保持待受理',status == 200 and retractable['data']['status'] == 'submitted')
     retract_id = retractable['data']['id']
