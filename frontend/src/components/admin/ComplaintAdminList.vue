@@ -10,9 +10,10 @@ import { formatCampusDateTime } from '../../composables/campusDateTime.js'
 defineProps({
   query: { type: Object, required: true },
   status: { type: Object, required: true },
-  records: { type: Object, required: true }
+  records: { type: Object, required: true },
+  sorting: { type: Object, required: true }
 })
-defineEmits(['update:filters', 'apply', 'refresh', 'load-options', 'page', 'open-detail', 'set-level'])
+defineEmits(['update:filters', 'apply', 'refresh', 'load-options', 'page', 'open-detail', 'set-level', 'sort'])
 </script>
 
 <template>
@@ -38,12 +39,18 @@ defineEmits(['update:filters', 'apply', 'refresh', 'load-options', 'page', 'open
       <div class="table-scroll" tabindex="0" aria-label="管理投诉列表，可横向滚动">
         <table class="table management-table">
           <thead>
-            <tr><th>工单编号</th><th>类型</th><th>状态</th><th>提交时间</th><th>申请人</th><th>服务目标</th><th>详情</th></tr>
+            <tr>
+              <th v-for="column in sorting.columns" :key="column.key" :aria-sort="sorting.sort.key===column.key?(sorting.sort.direction==='asc'?'ascending':'descending'):'none'">
+                <button type="button" class="sort-button" :disabled="status.busy||status.listLoading" :aria-label="sorting.buttonLabel(column)" @click="$emit('sort', column.key)">{{ column.label }} <span aria-hidden="true">{{ sorting.indicator(column.key) }}</span></button>
+              </th>
+              <th>详情</th>
+            </tr>
           </thead>
           <tbody>
             <tr v-for="item in records.items" :key="item.id">
               <td>{{ complaintNumber(item.id) }}</td>
-              <td>{{ complaintDisplayType(item) }}<template v-if="item.service_kind==='facility_repair' && item.initial_priority"> · {{ item.initial_priority }}级</template></td>
+              <td>{{ complaintDisplayType(item) }}</td>
+              <td>{{ item.service_kind==='facility_repair'&&item.initial_priority?item.initial_priority+'级':'—' }}</td>
               <td>{{ complaintStatuses[item.status] || item.status }}</td>
               <td>{{ formatCampusDateTime(item.submitted_at) }}</td>
               <td>{{ item.reporter?.real_name || item.reporter?.username || '未提供' }}<div class="cell-dim">{{ item.reporter?.campus_id || item.reporter?.username || '' }}</div></td>
@@ -66,13 +73,19 @@ defineEmits(['update:filters', 'apply', 'refresh', 'load-options', 'page', 'open
 .level-tabs button { all: unset; padding: 7px 16px; border: 1px solid var(--border); border-radius: 999px; font-size: var(--fs-body-sm); color: var(--text-2); cursor: pointer; }
 .level-tabs button:hover { border-color: var(--border-strong); }
 .level-tabs button.active { border-color: var(--primary); background: var(--primary-faint); color: var(--primary-active); font-weight: 600; }
-.management-table { min-width: 1040px; }
+.management-table { min-width: 1120px; }
 .management-table th, .management-table td { padding-left: 12px; padding-right: 12px; }
-.management-table th:nth-child(1) { width: 11%; }
-.management-table th:nth-child(2) { width: 12%; }
+.management-table th:nth-child(1) { width: 10%; }
+.management-table th:nth-child(2) { width: 14%; }
 .management-table th:nth-child(3) { width: 8%; }
-.management-table th:nth-child(4) { width: 14%; }
-.management-table th:nth-child(5) { width: 13%; }
-.management-table th:nth-child(6) { width: 29%; }
-.management-table th:nth-child(7) { width: 13%; }
+.management-table th:nth-child(4) { width: 9%; }
+.management-table th:nth-child(5) { width: 14%; }
+.management-table th:nth-child(6) { width: 13%; }
+.management-table th:nth-child(7) { width: 25%; }
+.management-table th:nth-child(8) { width: 7%; }
+.sort-button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; white-space: nowrap; cursor: pointer; }
+.sort-button:hover { color: var(--primary-active); }
+.sort-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 2px; }
+.sort-button:disabled { cursor: wait; opacity: .7; }
+.sort-button span { margin-left: 3px; color: var(--text-3); font-size: .9em; }
 </style>

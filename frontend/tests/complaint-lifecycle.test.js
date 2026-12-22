@@ -20,14 +20,15 @@ async function script(file,mocks,exports,extra={}){const source=(await readFile(
 async function owner(overrides={}){
   const calls=[],cleanup=[];let state=awaiting(),uuid=0,routeChanged
   const props={id:'88'}
-  const write=action=>async(id,body)=>{calls.push([action,id,body]);state={...state,version:state.version+1,status:action==='object'?'processing':action==='withdraw'?'withdrawn':'closed',allowed_actions:[],closure_type:action==='confirm'?'confirmed':null,events:[{id:10,type:action==='object'?'objected':action==='withdraw'?'withdrawn':'confirmed',description:body.description}]};return{data:{operation_id:body.operation_id,event_id:10,replayed:false,complaint:state}}}
-  const api={getCampusComplaintPhoto:async()=>new Blob(),getCampusComplaintThumbnail:async()=>new Blob(),getComplaint:async id=>{calls.push(['detail',id]);return{data:structuredClone(state)}},withdrawComplaint:write('withdraw'),confirmComplaintFeedback:write('confirm'),objectComplaintFeedback:write('object'),updateComplaintVisibility:async(id,body)=>{calls.push(['visibility',id,body]);state={...state,...body,version:state.version+1};return{data:structuredClone(state)}},...overrides}
-  const page=await script('../src/views/ComplaintDetailView.vue',{vue:{ref,computed,onBeforeUnmount:fn=>cleanup.push(fn),watch:(source,fn)=>{routeChanged=fn;fn()}},'../api/complaint':api,'../composables/complaintForm.js':{ownerComplaintActions},'../composables/complaintVisibility.js':complaintVisibility,'../components/ui/feedback':{confirmDialog:overrides.confirmDialog|| (async()=>{})}},'record,loading,error,description,submitting,unknown,readPending,pending,actionError,writeNotice,actions,busy,load,act,retryUnknown,refresh,editVisibility,saveVisibility,confirmVisibility,visibilityDraft,visibilityPreview,visibilityError',{defineProps:()=>props,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`}})
+  const write=action=>async(id,body)=>{calls.push([action,id,body]);const unresolved=action==='object'||action==='respond'&&body.outcome==='unresolved';state={...state,version:state.version+1,status:unresolved?'processing':action==='withdraw'?'withdrawn':'closed',allowed_actions:[],closure_type:action==='confirm'||action==='respond'&&body.outcome==='resolved'?'confirmed':null,events:[{id:10,type:unresolved?'objected':action==='withdraw'?'withdrawn':'confirmed',description:body.description,response_rating:body.rating}]};return{data:{operation_id:body.operation_id,event_id:10,replayed:false,complaint:state}}}
+  const api={getCampusComplaintPhoto:async()=>new Blob(),getCampusComplaintThumbnail:async()=>new Blob(),getComplaint:async id=>{calls.push(['detail',id]);return{data:structuredClone(state)}},withdrawComplaint:write('withdraw'),confirmComplaintFeedback:write('confirm'),objectComplaintFeedback:write('object'),respondComplaintFeedback:write('respond'),updateComplaintVisibility:async(id,body)=>{calls.push(['visibility',id,body]);state={...state,...body,version:state.version+1};return{data:structuredClone(state)}},...overrides}
+  const page=await script('../src/views/ComplaintDetailView.vue',{vue:{ref,computed,onBeforeUnmount:fn=>cleanup.push(fn),watch:(source,fn)=>{routeChanged=fn;fn()}},'../api/complaint':api,'../composables/complaintForm.js':{ownerComplaintActions},'../composables/complaintVisibility.js':complaintVisibility,'../components/ui/feedback':{confirmDialog:overrides.confirmDialog|| (async()=>{})}},'record,loading,error,description,submitting,unknown,readPending,pending,actionError,writeNotice,actions,busy,load,act,retryUnknown,refresh,editVisibility,saveVisibility,confirmVisibility,visibilityDraft,visibilityPreview,visibilityError,responseDialogOpen,responseOutcome,responseRating,openResponseDialog,closeResponseDialog',{defineProps:()=>props,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`}})
   await tick();return{...page,calls,cleanup,setState(value){state=value},changeId(value){props.id=value;routeChanged()}}
 }
 test('owner actions use server permission flags without browser date guesses and terminal states have no writes',()=>{
   assert.deepEqual(ownerComplaintActions({status:'submitted',allowed_actions:['withdraw','fake']}),['withdraw'])
   assert.deepEqual(ownerComplaintActions({...awaiting(),allowed_actions:[]}),[])
+  assert.deepEqual(ownerComplaintActions({status:'processed',allowed_actions:['respond']}),['respond'])
   assert.deepEqual(ownerComplaintActions({...awaiting(),status:'closed',allowed_actions:['confirm','object']}),[])
   assert.deepEqual(ownerComplaintActions({status:'processing'}),[])
 })
@@ -126,12 +127,23 @@ test('uncertain visibility update verifies the saved fields through owner detail
   assert.match(page.writeNotice.value, /已保存/)
 })
 test('owner confirmation records explicit user closure only after a real receipt and authoritative detail refresh',async()=>{
-  const page=await owner();await page.act('confirm');assert.equal(page.calls.filter(call=>call[0]==='confirm').length,1);assert.equal(page.record.value.status,'closed');assert.equal(page.record.value.closure_type,'confirmed');assert.match(page.writeNotice.value,/投诉已结案/);assert.equal(page.actions.value.length,0)
+  const page=await owner();await page.act('confirm');assert.equal(page.calls.filter(call=>call[0]==='confirm').length,1);assert.equal(page.record.value.status,'closed');assert.equal(page.record.value.closure_type,'confirmed');assert.match(page.writeNotice.value,/历史反馈并结案/);assert.equal(page.actions.value.length,0)
 })
 test('objection validates description, returns to processing and retains input on known conflict',async()=>{
   const page=await owner();await page.act('object');assert.match(page.actionError.value,/1至2000/);assert.equal(page.calls.filter(call=>call[0]==='object').length,0)
   page.description.value=' 工程模拟：需补充处理 ';await page.act('object');assert.equal(page.record.value.status,'processing');assert.equal(page.calls.find(call=>call[0]==='object')[2].description,'工程模拟：需补充处理');assert.equal(page.description.value,'')
   const rejected=await owner({objectComplaintFeedback:async()=>{throw{status:409,message:'版本变化'}}});rejected.description.value='工程模拟异议草稿';await rejected.act('object');assert.equal(rejected.description.value,'工程模拟异议草稿');assert.equal(rejected.writeNotice.value,'')
+})
+test('processed result opens a dismissible feedback dialog and keeps a persistent entry point',async()=>{
+  const page=await owner();page.setState({...awaiting(),status:'processed',allowed_actions:['respond']});await page.load();assert.equal(page.responseDialogOpen.value,true)
+  page.closeResponseDialog();await page.refresh();assert.equal(page.responseDialogOpen.value,false);assert.deepEqual(page.actions.value,['respond'])
+  page.openResponseDialog();assert.equal(page.responseDialogOpen.value,true)
+})
+test('resolved feedback submits an optional rating and unresolved feedback returns to the original complaint',async()=>{
+  const resolved=await owner();resolved.setState({...awaiting(),status:'processed',allowed_actions:['respond']});await resolved.load();resolved.responseOutcome.value='resolved';resolved.responseRating.value=5;await resolved.act('respond')
+  const resolvedBody=resolved.calls.find(call=>call[0]==='respond')[2];assert.equal(resolvedBody.outcome,'resolved');assert.equal(resolvedBody.rating,5);assert.equal(resolved.record.value.status,'closed');assert.equal(resolved.responseDialogOpen.value,false)
+  const unresolved=await owner();unresolved.setState({...awaiting(),status:'processed',allowed_actions:['respond']});await unresolved.load();unresolved.responseOutcome.value='unresolved';unresolved.description.value='工程模拟仍需更换灯管';await unresolved.act('respond')
+  const unresolvedBody=unresolved.calls.find(call=>call[0]==='respond')[2];assert.equal(unresolvedBody.outcome,'unresolved');assert.equal(unresolvedBody.description,'工程模拟仍需更换灯管');assert.equal(unresolved.record.value.status,'processing');assert.equal(unresolved.responseDialogOpen.value,false)
 })
 test('withdrawal is available for submitted only and uses the real owner endpoint',async()=>{
   const page=await owner();const submitted={...awaiting(),status:'submitted',version:1,current_feedback:null,allowed_actions:['withdraw']};page.setState(submitted);await page.load();await page.act('withdraw');assert.equal(page.record.value.status,'withdrawn');assert.equal(page.calls.filter(call=>call[0]==='withdraw').length,1);await page.act('withdraw');assert.equal(page.calls.filter(call=>call[0]==='withdraw').length,1)
@@ -139,7 +151,7 @@ test('withdrawal is available for submitted only and uses the real owner endpoin
 test('expired action 409 shows actual system closure rather than user-confirmation success',async()=>{
   let page
   page=await owner({confirmComplaintFeedback:async()=>{page.setState({...awaiting(),status:'closed',version:4,closure_type:'auto_closed',closed_at:'2026-11-06T09:00:01+08:00',allowed_actions:[]});throw{status:409,message:'确认期限已届满',details:{complaint_id:88,status:'closed',closure_type:'auto_closed'}}}})
-  await page.act('confirm');assert.equal(page.record.value.status,'closed');assert.equal(page.record.value.closure_type,'auto_closed');assert.match(page.actionError.value,/投诉已自动结案/);assert.equal(page.writeNotice.value,'');assert.equal(page.actions.value.length,0)
+  await page.act('confirm');assert.equal(page.record.value.status,'closed');assert.equal(page.record.value.closure_type,'auto_closed');assert.match(page.actionError.value,/未收到回应结案/);assert.equal(page.writeNotice.value,'');assert.equal(page.actions.value.length,0)
 })
 test('unknown owner action keeps endpoint/id/version/body/key and only retries by explicit user action',async()=>{
   const bodies=[];let page
@@ -149,7 +161,7 @@ test('unknown owner action keeps endpoint/id/version/body/key and only retries b
 test('successful owner write with failed read freezes writes and only retries GET while preserving acknowledgement',async()=>{
   let failed=false,posts=0
   const page=await owner({getComplaint:async()=>{if(failed)throw new Error('重读失败');return{data:awaiting()}},confirmComplaintFeedback:async(id,body)=>{posts++;failed=true;return{data:{operation_id:body.operation_id,event_id:10,complaint:{...awaiting(),status:'closed',allowed_actions:[]}}}}})
-  await page.act('confirm');assert.equal(page.readPending.value,true);assert.match(page.error.value,/暂时无法加载处理进度/);assert.match(page.writeNotice.value,/投诉已结案/);await page.act('confirm');await page.refresh();assert.equal(posts,1)
+  await page.act('confirm');assert.equal(page.readPending.value,true);assert.match(page.error.value,/暂时无法加载处理进度/);assert.match(page.writeNotice.value,/历史反馈并结案/);await page.act('confirm');await page.refresh();assert.equal(posts,1)
 })
 test('owner confirmation locks the exact complaint and body before dialog, and late response cannot contaminate a different route',async()=>{
   let release
@@ -162,7 +174,7 @@ test('actual record SSR keeps current feedback, historical feedback, objection a
   await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate()
   const record={...awaiting(),status:'closed',closure_type:'auto_closed',closed_at:'2026-11-06T09:00:01+08:00',events:[{id:1,type:'feedback',result:'第一次反馈',basis:'第一次公开依据',feedback_deadline:'2026-11-05T09:00+08:00',created_at:'2026-10-29T09:00+08:00'},{id:2,type:'objected',description:'第一次异议',created_at:'2026-10-30T08:00+08:00'},{id:3,type:'auto_closed',source:'system',actor_display_name:null,occurred_at:'2026-11-06T09:00+08:00',created_at:'2026-11-06T09:00:01+08:00'}]}
   const app=createSSRApp({props:['record','targetProgress'],setup:()=>({view:{},complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses,formatCampusDateTime,eventLabel:event=>({submitted:'本人提交',accepted:'已受理并说明初步安排',verification:'核实',feedback:'正式反馈',auto_closed:'系统结案'}[event.type]||event.type)}),ssrRender:module.namespace.ssrRender},{record});app.component('ProtectedAttachment',{render:()=>null});app.component('ServiceTargetSummary',{render:()=>null});const html=await ssr.renderToString(app)
-  assert.match(html,/工程模拟公开结果/);assert.match(html,/第一次反馈/);assert.match(html,/第一次异议/);assert.match(html,/确认期届满，系统自动结案/);assert.match(html,/系统自动结案|系统结案/);assert.doesNotMatch(html,/本人确认反馈并结案|记录人：null/)
+  assert.match(html,/工程模拟公开结果/);assert.match(html,/第一次反馈/);assert.match(html,/第一次异议/);assert.match(html,/反馈期限届满且未收到回应，系统自动结案/);assert.match(html,/系统自动结案|系统结案/);assert.doesNotMatch(html,/本人确认反馈并结案|记录人：null/)
 })
 test('feedback notification types use server filters and typed complaint links',async()=>{
  const notices=['complaint_feedback','complaint_auto_closed'].map((type,index)=>({
@@ -189,8 +201,8 @@ test('feedback and owner lifecycle adapters preserve version and UUID on exact a
   const calls=[],context=vm.createContext({FormData}),module=new vm.SourceTextModule(await readFile(new URL('../src/api/complaint.js',import.meta.url),'utf8'),{context})
   await module.link(()=>new vm.SyntheticModule(['default'],function(){this.setExport('default',{post:(...args)=>calls.push(args)})},{context}));await module.evaluate()
   const body={version:3,operation_id:'immutable-key'}
-  module.namespace.feedbackComplaint(88,{...body,result:'公开反馈',basis:'公开依据'});module.namespace.withdrawComplaint(88,body);module.namespace.confirmComplaintFeedback(88,body);module.namespace.objectComplaintFeedback(88,{...body,description:'异议说明'})
-  assert.deepEqual(calls.map(call=>call[0]),['/admin/complaints/88/feedback','/complaints/88/withdraw','/complaints/88/confirm','/complaints/88/object']);assert.equal(calls.every(call=>call[1].operation_id==='immutable-key'&&call[1].version===3),true);assert.equal(calls[3][1].description,'异议说明')
+  module.namespace.feedbackComplaint(88,{...body,result:'公开反馈',basis:'公开依据'});module.namespace.withdrawComplaint(88,body);module.namespace.confirmComplaintFeedback(88,body);module.namespace.objectComplaintFeedback(88,{...body,description:'异议说明'});module.namespace.respondComplaintFeedback(88,{...body,outcome:'resolved',rating:5})
+  assert.deepEqual(calls.map(call=>call[0]),['/admin/complaints/88/feedback','/complaints/88/withdraw','/complaints/88/confirm','/complaints/88/object','/complaints/88/respond']);assert.equal(calls.every(call=>call[1].operation_id==='immutable-key'&&call[1].version===3),true);assert.equal(calls[3][1].description,'异议说明');assert.equal(calls[4][1].rating,5)
 })
 
 test('owner complaint visibility edit puts save/cancel in the heading row and shows one visibility label', async () => {

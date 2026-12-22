@@ -127,9 +127,9 @@ class StatsContractIntegrationTest {
         assertEquals(1,overview().path("day").path("active_violation_count").asInt());
     }
     long complaint(String status){boolean assigned=!Set.of("submitted","withdrawn").contains(status);return db.insert("INSERT INTO complaints(user_id,operation_id,request_hash,type,status,description,room_id,submitted_at,handler_id,accepted_at) VALUES(?,CAST(? AS UUID),?,'service',?,?,?,?,?,?)",owner,UUID.randomUUID().toString(),"b".repeat(64),status,PRIVATE,room,stamp(base.atTime(8,0)),assigned?admin:null,assigned?stamp(base.atTime(9,0)):null);}
-    @Test void complaintTodoAndAwaitingAreSeparateAndStorageLifecycleIsNotAdvancedByRead()throws Exception {
-        for(String state:List.of("submitted","processing","awaiting_confirmation","closed","withdrawn"))complaint(state);
-        var before=rows("complaints");var value=overview().path("current");assertEquals(2,value.path("complaint_todo_count").asInt());assertEquals(1,value.path("complaint_awaiting_count").asInt());assertEquals(before,rows("complaints"));
+    @Test void complaintWorkAndOwnerFeedbackCountsAreSeparateAndStorageLifecycleIsNotAdvancedByRead()throws Exception {
+        for(String state:List.of("submitted","processing","processed","awaiting_confirmation","closed","withdrawn"))complaint(state);
+        var before=rows("complaints");var value=overview().path("current");assertEquals(2,value.path("complaint_todo_count").asInt());assertEquals(2,value.path("complaint_awaiting_count").asInt());assertEquals(before,rows("complaints"));
     }
     @Test void heatmapAndTopRetainHistoricalUsageWhenResourceNowDisabledAndExposeNoIdentity()throws Exception {
         long id=reservation(seat1,base,"09:00","10:00","completed",base.atTime(8,0),base.atTime(9,30),"early_checkout");usage(id,base.atTime(9,0),base.atTime(9,30),"early_checkout");db.update("UPDATE rooms SET enabled=false WHERE id=?",room);

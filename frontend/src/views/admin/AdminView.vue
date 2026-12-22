@@ -64,7 +64,7 @@ onBeforeUnmount(() => { dispose() })
     <section class="admin-kpis" aria-label="今日概览">
       <div class="admin-kpi"><span>今日预约</span><b>{{ overview?.day.created_count ?? '—' }}</b><small>成功创建</small></div>
       <div class="admin-kpi"><span>当前使用中</span><b>{{ overview?.current.in_use_now ?? '—' }}</b><small>开放可用 {{ overview?.current.open_available_seats ?? '—' }}</small></div>
-      <div class="admin-kpi"><span>待处理工单</span><b>{{ overview?.current.complaint_todo_count ?? '—' }}</b><small>待确认 {{ overview?.current.complaint_awaiting_count ?? '—' }}</small></div>
+      <div class="admin-kpi"><span>待处理工单</span><b>{{ overview?.current.complaint_todo_count ?? '—' }}</b><small>等待本人反馈 {{ overview?.current.complaint_awaiting_count ?? '—' }}</small></div>
       <div class="admin-kpi"><span>自习室总数</span><b>{{ roomStats?.total ?? '—' }}</b><small>实际座位 {{ roomStats?.seats ?? '—' }}</small></div>
     </section>
     <div class="overview-status row-actions">
