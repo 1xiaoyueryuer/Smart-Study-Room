@@ -1,7 +1,8 @@
 import { computed, nextTick, ref } from 'vue'
-import { complaintStatuses, verificationOutcomes, complaintDisplayType, complaintNumber, positiveId, verificationPayload, feedbackPayload, serviceProgressPayload, impactScopeText } from './complaintForm.js'
+import { complaintStatuses, verificationOutcomes, verificationPayload, feedbackPayload, serviceProgressPayload } from './complaintForm.js'
 import { recordQuery, validRecordPage, recordFields } from './recordPage.js'
 import { formatCampusDateTime } from './campusDateTime.js'
+import { nextTableSort } from './useTableSort.js'
 
 export function useComplaintManagement({
   listAdminComplaints,
@@ -33,19 +34,24 @@ export function useComplaintManagement({
   const filters=ref(defaultFilters()),appliedFilters=ref(null),items=ref([]),loaded=ref(false),listLoading=ref(false),listError=ref('')
   const sort=ref({key:'submitted_at',direction:'desc'})
   const repairScope=computed(()=>filters.value.scope==='facility_repair')
-  const appliedSummary=computed(()=>{if(!appliedFilters.value)return '';const value=appliedFilters.value;const scope=scopeOptions.find(option=>option.value===value.scope)?.label||'全部类型';const room=roomOptions.value.find(option=>option.value===value.room_id)?.label;return `已应用：${scope} / ${complaintStatuses[value.status]||'全部状态'} / ${room||(value.room_id?'所选自习室':'全部自习室')}${value.priority?' / '+value.priority+'级':''}`})
   function setLevel(level){if(listLoading.value)return;filters.value={...filters.value,priority:level};void loadList(false)}
   function setFilters(value){filters.value=value}
-  function sortIndicator(key){return sort.value.key!==key?'↕':sort.value.direction==='asc'?'↑':'↓'}
-  function sortButtonLabel(column){const direction=sort.value.key===column.key?(sort.value.direction==='asc'?'升序':'降序'):'未排序';return `${column.label}，当前${direction}，点击切换排序`}
-  function changeSort(key){if(listLoading.value||busy.value)return false;sort.value=sort.value.key===key?{key,direction:sort.value.direction==='asc'?'desc':'asc'}:{key,direction:'asc'};return loadList(true,1)}
+  async function changeSort(key) {
+    if (listLoading.value || busy.value || !sortableColumns.some(column => column.key === key)) return false
+    const previous = sort.value
+    sort.value = nextTableSort(previous, key)
+    if (await loadList(true, 1)) return true
+    sort.value = previous
+    return false
+  }
 
   const selectedId=ref(null),detail=ref(null),detailLoading=ref(false),detailError=ref(''),users=ref([]),rooms=ref([]),optionsError=ref('')
-  const sourceEventId=ref(null),activeDetailTab=ref('details')
+  const sourceEventId=ref(null)
   const submitting=ref(false),unknown=ref(false),readPending=ref(false),actionError=ref(''),writeNotice=ref(''),pending=ref(null)
   const busy=computed(()=>submitting.value||unknown.value||readPending.value)
   const blank=()=>({outcome:'',occurred_at:'',public_note:'',private_note:'',subject_user_id:null,identity_confirmed:false,identity_basis:'',facts_confirmed:false,valid_reservation_confirmed:false})
   const form=ref(blank()),feedbackForm=ref({result:'',basis:''}),triageForm=ref({initialArrangement:''}),repairProgressForm=ref({stage:'handoff',maintenance_channel:'',handed_off_at:'',public_note:''}),violationReasons=ref({})
+  const requiresInitialArrangement = computed(() => ['facility_repair', 'other_service'].includes(detail.value?.service_kind))
   const repairHandoff=computed(()=>detail.value?.admin_events?.find(event=>event.type==='service_progress'&&event.service_progress_stage==='handoff')||null)
   const outcomeOptions=computed(()=>Object.entries(verificationOutcomes).filter(([value])=>detail.value?.type==='occupation'?value!=='service_verified':!['cooperated','verified_refusal'].includes(value)).map(([value,label])=>({value,label})))
   const occupancy=computed(()=>['cooperated','verified_refusal'].includes(form.value.outcome))
@@ -55,7 +61,7 @@ export function useComplaintManagement({
   const copy=value=>JSON.parse(JSON.stringify(value))
   function timelineTime(value){const part=formatCampusDateTime(value).split(' ')[1];return part?part.slice(0,5):'—'}
   function timelineDate(value){const part=formatCampusDateTime(value).split(' ')[0];return part&&part!=='—'?part.slice(5):''}
-  function adminEventType(event){if(event.type==='confirmed')return event.public_note?.includes('已解决')?'用户反馈已解决':'历史反馈确认';if(event.type==='objected')return event.public_note?.includes('仍未解决')?'用户反馈仍未解决':'历史反馈异议';return ({submitted:'本人提交',accepted:'受理与初步安排',verification:'核实',feedback:'处理结果已发送',service_progress:event.service_progress_stage==='handoff'?'维修渠道交接':'维修进度',withdrawn:'本人撤回',auto_closed:'系统自动结案'})[event.type]||event.type}
+  function adminEventType(event){if(event.type==='confirmed')return event.public_note?.includes('已解决')?'用户反馈已解决':'历史反馈确认';if(event.type==='objected')return event.public_note?.includes('仍未解决')?'用户反馈仍未解决':'历史反馈异议';return ({submitted:'诉求人提交',accepted:'已受理',verification:'核实',feedback:'处理结果已发送',service_progress:event.service_progress_stage==='handoff'?'维修渠道交接':'维修进度',withdrawn:'本人撤回',auto_closed:'系统自动结案'})[event.type]||'处理记录'}
   function locationText(record){const context=record?.context_snapshot;if(!context)return '未登记';const parts=[context.building,context.location,context.room_name].filter(Boolean);if(context.seat_no)parts.push('座位 '+context.seat_no);return parts.length?parts.join(' · '):'未登记'}
   function explicitInstant(value){
     const match=typeof value==='string'&&value.match(/^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?([+-]\d{2}:\d{2})$/)
@@ -68,7 +74,9 @@ export function useComplaintManagement({
   async function loadList(force=true,next){if(busy.value&&force!==true)return false;const ticket=++listSequence,source=force===false?filters.value:appliedFilters.value||filters.value;const backend={...source},scope=backend.scope;delete backend.scope;if(scope==='occupation')backend.type='occupation';else if(scope==='facility_repair'){backend.type='service';backend.service_kind='facility_repair'}else if(scope==='other_service'){backend.type='service';backend.service_kind='other_service'}if(scope!=='facility_repair')delete backend.priority;backend.sort_by=sort.value.key;backend.sort_direction=sort.value.direction;let query;try{query=recordQuery(backend,force===false?1:next||snapshot.value?.page||1)}catch(e){listError.value=e.message;return false}listLoading.value=true;listError.value='';try{const {data}=await listAdminComplaints(query);if(!alive||ticket!==listSequence)return false;if(!validRecordPage(data,query))throw new Error('管理投诉分页返回不完整');items.value=data.items;appliedFilters.value={...source};snapshot.value=data;snapshotQuery.value={...query};loaded.value=true;emit('refreshed');return true}catch(failure){if(alive&&ticket===listSequence)listError.value=failure.message;return false}finally{if(alive&&ticket===listSequence)listLoading.value=false}}
   async function readDetail(id,{afterWrite=false}={}){const ticket=++detailSequence;detailLoading.value=true;detailError.value=''
     try{const response=await getAdminComplaint(id);if(!alive||ticket!==detailSequence)return false;const value=response.data;if(value?.id!==id||!Array.isArray(value.admin_events)||!Number.isInteger(value.version))throw new Error('管理详情返回不完整');detail.value=value
-      if(!afterWrite)activeDetailTab.value='details'
+      if (!afterWrite && value.service_kind === 'facility_repair' && repairHandoff.value && repairProgressForm.value.stage !== 'progress') {
+        repairProgressForm.value = { ...serviceProgressDraft(value), public_note: repairProgressForm.value.public_note }
+      }
       if(afterWrite){readPending.value=false;if(pending.value?.action==='verification')form.value=blank();if(pending.value?.action==='feedback')feedbackForm.value={result:'',basis:''};if(pending.value?.action==='accept')triageForm.value={initialArrangement:''};if(['accept','service_progress'].includes(pending.value?.action)&&value?.service_kind==='facility_repair')repairProgressForm.value=serviceProgressDraft(value);if(pending.value?.action==='violation')delete violationReasons.value[pending.value.event_id];pending.value=null}return true
     }catch(failure){if(alive&&ticket===detailSequence)detailError.value=(afterWrite?'操作已保存，详情读取失败，请重试读取，不要重复写入：':'')+failure.message;return false}
     finally{if(alive&&ticket===detailSequence)detailLoading.value=false}
@@ -76,7 +84,7 @@ export function useComplaintManagement({
   function serviceProgressDraft(value){const handoff=value?.admin_events?.find(event=>event.type==='service_progress'&&event.service_progress_stage==='handoff');return handoff?{stage:'progress',maintenance_channel:handoff.maintenance_channel,handed_off_at:String(handoff.handoff_at||'').replace(/(?:Z|[+-]\d{2}:\d{2})$/,''),public_note:''}:{stage:'handoff',maintenance_channel:'',handed_off_at:'',public_note:''}}
   async function openDetail(id, eventId=null){
     if(busy.value)return
-    scope++;selectedId.value=id;sourceEventId.value=eventId;activeDetailTab.value='details';detail.value=null;form.value=blank();feedbackForm.value={result:'',basis:''};triageForm.value={initialArrangement:''};repairProgressForm.value=serviceProgressDraft(null);violationReasons.value={};actionError.value='';writeNotice.value='';pending.value=null
+    scope++;selectedId.value=id;sourceEventId.value=eventId;detail.value=null;form.value=blank();feedbackForm.value={result:'',basis:''};triageForm.value={initialArrangement:''};repairProgressForm.value=serviceProgressDraft(null);violationReasons.value={};actionError.value='';writeNotice.value='';pending.value=null
     const result=await readDetail(id)
     if(result&&detail.value?.service_kind==='facility_repair')repairProgressForm.value=serviceProgressDraft(detail.value)
     if(result&&eventId){
@@ -104,18 +112,21 @@ export function useComplaintManagement({
       }else{
         if(value?.operation_id!==operation.body.operation_id||!Number.isInteger(value.event_id)||value.event_id<=0||value.complaint?.id!==operation.id||!Number.isInteger(value.complaint.version)||!Array.isArray(value.complaint.admin_events))throw new Error('写入回执不完整，请以原操作ID核对')
         unknown.value=false;readPending.value=true;detail.value=value.complaint
-        const actionNote=operation.action==='service_progress'?'维修进度为管理员自报，不代表外部维修或现场结果已经核验。':operation.action==='verification'?'核实内容为管理员自报；配合纠正提醒不计违规。':'受理不代表维修完成。'
-        writeNotice.value=`${operation.action==='service_progress'?'维修交接/公开进度':'操作'}已保存${value.replayed?'（原操作幂等回执）':''}，事件#${value.event_id}；当前${complaintStatuses[value.complaint.status] || value.complaint.status}。${actionNote}`
+        const actionLabel = {
+          accept: '工单已受理', service_progress: '维修进度已保存', feedback: '处理结果已发送',
+          verification: operation.body.outcome === 'cooperated' ? '核实记录和独立提醒已保存' : '核实记录已保存'
+        }[operation.action]
+        writeNotice.value = `${actionLabel}。当前状态为${complaintStatuses[value.complaint.status] || value.complaint.status}。`
       }
       await Promise.all([readDetail(operation.id,{afterWrite:true}),loadList(true)])
       if(alive&&ticket===scope&&listError.value)emit('refreshed')
     }catch(failure){if(!alive||ticket!==scope)return;unknown.value=failure.status==null||failure.status===408||failure.status>=500
-      actionError.value=unknown.value?(operation.action==='violation'?'写入结果尚未确认，原事件、公开依据和操作ID已锁定；请主动以同一操作ID重试核对，不要另建操作。':'写入结果尚未确认，原动作、版本、内容和操作ID已锁定；请主动以同一操作ID重试核对，不要另建操作。'):failure.message
+      actionError.value=unknown.value?'暂时无法确认操作结果。请核对刚才的操作，系统会沿用本次提交内容。':failure.message
       if(!unknown.value&&failure.status===409){
         if(operation.action==='violation'){
           const existing=failure.details?.existing_violation_id
           actionError.value=actionError.value.replace(/[。.!！?？]+$/u,'')+(Number.isSafeInteger(existing)&&existing>0?`；已有违规#${existing}`:'')+'。已请求刷新真实登记状态，公开依据草稿保留；请勿重复登记同一事实。'
-        }else actionError.value+='。请查看刷新后的真实进度和版本，本次未重复执行；核实草稿保留。'
+        }else actionError.value+='。页面已请求刷新，填写内容保留。'
         await Promise.all([readDetail(operation.id),loadList(true)])
       }
     }
@@ -123,10 +134,19 @@ export function useComplaintManagement({
   async function act(action){if(busy.value||detailLoading.value||detailError.value||!detail.value)return
     if((action==='accept'&&detail.value.status!=='submitted')||(action==='verification'&&detail.value.status!=='processing')||(action==='service_progress'&&(detail.value.status!=='processing'||detail.value.service_kind!=='facility_repair'))||(action==='feedback'&&(detail.value.status!=='processing'||!detail.value.admin_allowed_actions?.includes('feedback'))))return
     let payload={}
-    try{if(action==='verification')payload=verificationPayload(form.value,detail.value);if(action==='feedback')payload=feedbackPayload(feedbackForm.value);if(action==='accept'&&['facility_repair','other_service'].includes(detail.value.service_kind)){const initial_arrangement=triageForm.value.initialArrangement.trim();if(!initial_arrangement||initial_arrangement.length>1000)throw new Error('服务问题受理时须填写1至1000字的公开初步安排');payload={initial_arrangement}}if(action==='service_progress')payload=serviceProgressPayload(repairProgressForm.value)}catch(failure){actionError.value=failure.message;return}
+    try{if(action==='verification')payload=verificationPayload(form.value,detail.value);if(action==='feedback')payload=feedbackPayload(feedbackForm.value);if(action==='accept'&&requiresInitialArrangement.value){const initial_arrangement=triageForm.value.initialArrangement.trim();if(!initial_arrangement||initial_arrangement.length>1000)throw new Error('请填写发给诉求人的下一步安排，最多1000字');payload={initial_arrangement}}if(action==='service_progress')payload=serviceProgressPayload(repairProgressForm.value)}catch(failure){actionError.value=failure.message;return}
     pending.value={id:detail.value.id,action,body:{...payload,version:detail.value.version,operation_id:crypto.randomUUID()}}
     const ticket=scope;submitting.value=true;actionError.value=''
-    try{try{await confirmDialog(action==='accept'?'确认受理并开始核查？首受理人与公开初步安排将留痕；受理不代表维修完成。':action==='feedback'?'确认发送本次处理结果？结果与依据将公开给投诉人，工单随即标记为已处理。用户可在七天内反馈是否解决；请勿复制私有身份或核实资料。':action==='service_progress'?'确认追加维修交接/公开进度？这记录管理员自报，不代表系统核验了外部维修或现场结果。':'确认追加这条核实记录？已有事件不会被覆盖；本次不登记违规或处罚。','确认管理操作',{type:'warning'})}catch{return}
+    const confirmation = {
+      feedback: '将向诉求人发送处理结果，并把工单标记为已处理。确认发送吗？',
+      service_progress: '将向诉求人更新维修进度。确认保存吗？',
+      verification: '确认保存这条核实记录吗？'
+    }[action]
+    try {
+      if (confirmation) {
+        try { await confirmDialog(confirmation, '确认管理操作', { type: 'warning' }) }
+        catch { return }
+      }
       if(alive&&ticket===scope)await sendPending()
     }finally{if(alive&&ticket===scope)submitting.value=false}
   }
@@ -152,12 +172,12 @@ export function useComplaintManagement({
   }
   return {
     scopeOptions, sortableColumns, sort, baseFields, snapshot, snapshotQuery, fields, filters, appliedFilters,
-    items, loaded, listLoading, listError, repairScope, appliedSummary,
-    sortIndicator, sortButtonLabel, changeSort,
+    items, loaded, listLoading, listError, repairScope,
+    changeSort,
     selectedId, detail, detailLoading, detailError, users, rooms, optionsError,
-    sourceEventId, activeDetailTab, submitting, unknown, readPending, actionError, writeNotice, pending, busy,
+    sourceEventId, submitting, unknown, readPending, actionError, writeNotice, pending, busy,
     form, feedbackForm, triageForm, repairProgressForm, violationReasons,
-    repairHandoff, outcomeOptions, occupancy, subjectOptions, roomOptions,
+    requiresInitialArrangement, repairHandoff, outcomeOptions, occupancy, subjectOptions, roomOptions,
     timelineTime, timelineDate, adminEventType, locationText, explicitInstant, targetClock,
     loadOptions, loadList, readDetail, serviceProgressDraft, openDetail, changeOutcome, changeSubject,
     act, actViolation, retryUnknown, refreshDetail, closeDetail, setLevel, setFilters, dispose

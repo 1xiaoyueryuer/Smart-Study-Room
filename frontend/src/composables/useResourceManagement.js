@@ -1,5 +1,6 @@
 import { ref } from 'vue'
 import { usePagination } from './usePagination.js'
+import { useTableSort } from './useTableSort.js'
 import { ZONE_LABELS } from './domainLabels.js'
 
 export function useResourceManagement({
@@ -22,7 +23,6 @@ export function useResourceManagement({
   const openingDialog = ref(false), openingRoom = ref(null)
   function openSchedule(room) { openingRoom.value = room; openingDialog.value = true }
   const rooms = ref([]), loading = ref(false), error = ref('')
-  const { page: roomPage, pages: roomPages, pageItems: roomPageItems } = usePagination(rooms, null, 10)
   const roomDialog = ref(false), editingRoom = ref(null), roomForm = ref({})
   const seatsDialog = ref(false), seatRoom = ref(null), seats = ref([]), seatLoading = ref(false), seatError = ref('')
   const seatDialog = ref(false), editingSeat = ref(null), seatForm = ref({})
@@ -31,6 +31,24 @@ export function useResourceManagement({
   const saving = ref(false), formError = ref(''), writeNotice = ref('')
   const zoneLabels = ZONE_LABELS
   const stateLabels = { available: '可用', maintenance: '维护中', disabled: '停用' }
+  const roomColumns = [
+    { key: 'name', label: '空间 / 位置', sortBy: '空间名称' },
+    { key: 'bookable_capacity', label: '座位 / 容量 / 可约', sortBy: '可约座位数' },
+    { key: 'layout', label: '布局', sortBy: '行数、列数', value: room => `${room.seat_rows} / ${room.seat_cols}` },
+    { key: 'enabled', label: '状态' },
+    { key: 'version', label: '版本' }
+  ]
+  const seatColumns = [
+    { key: 'seat_no', label: '编号' },
+    { key: 'position', label: '行 / 列', value: seat => `${seat.row_no} / ${seat.col_no}` },
+    { key: 'zone', label: '区域', value: seat => zoneLabels[seat.zone] },
+    { key: 'has_power', label: '电源 / 靠窗', sortBy: '是否有电源' },
+    { key: 'status', label: '状态', value: seat => stateLabels[seat.status] },
+    { key: 'version', label: '版本' }
+  ]
+  const { sort: roomSort, sortedItems: sortedRooms, changeSort: sortRooms } = useTableSort(rooms, roomColumns)
+  const { page: roomPage, pages: roomPages, pageItems: roomPageItems } = usePagination(sortedRooms, roomSort, 10)
+  const { sort: seatSort, sortedItems: sortedSeats, changeSort: sortSeats } = useTableSort(seats, seatColumns)
   const zones = Object.entries(zoneLabels).map(([value, label]) => ({ value, label }))
   const states = Object.entries(stateLabels).map(([value, label]) => ({ value, label }))
   let loadSequence = 0
@@ -220,9 +238,9 @@ export function useResourceManagement({
   return {
     codeDialog, codeSeat, codeBusy, batchCodeDialog, batchCodeReason, batchCodeError,
     openSeatCode, openingDialog, openingRoom, openSchedule,
-    rooms, loading, error, roomPage, roomPages, roomPageItems,
+    rooms, loading, error, roomPage, roomPages, roomPageItems, roomSort, roomColumns, sortRooms,
     roomDialog, editingRoom, roomForm,
-    seatsDialog, seatRoom, seats, seatLoading, seatError,
+    seatsDialog, seatRoom, seats, sortedSeats, seatSort, seatColumns, sortSeats, seatLoading, seatError,
     seatDialog, editingSeat, seatForm,
     batchDialog, batchForm, deleteDialog, deleteForm, deletingSeat,
     saving, formError, writeNotice, zoneLabels, stateLabels, zones, states,

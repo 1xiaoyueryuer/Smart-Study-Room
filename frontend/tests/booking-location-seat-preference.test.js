@@ -84,18 +84,14 @@ test('location options keep the missing label last while sorting real values in 
 
 test('booking start time and learning duration share one input and picker style', async () => {
   const source = await readFile(new URL('../src/components/BookingFilterPanel.vue', import.meta.url), 'utf8')
-  const startIndex = source.indexOf('ref="timePicker" class="time-picker"')
-  const durationIndex = source.indexOf('ref="durationPicker" class="time-picker"')
-  const preferencesIndex = source.indexOf('class="pref-chips"')
-  assert.ok(startIndex > 0 && durationIndex > startIndex && preferencesIndex > durationIndex)
-  const startControl = source.slice(startIndex, durationIndex)
-  const durationControl = source.slice(durationIndex, preferencesIndex)
-  for (const [name, control] of [['开始时间', startControl], ['学习时长', durationControl]]) {
-    assert.match(control, /<SInput/)
-    assert.match(control, /class="time-picker__toggle"/)
-    assert.match(control, /class="time-picker__menu"/)
-    assert.match(control, /class="time-picker__part"/)
-  }
-  assert.match(source, /\.time-picker\s+:deep\(\.s-input\)\s*\{\s*flex:\s*1;\s*min-width:\s*0;\s*\}/)
+  assert.match(source, /key: 'start',[\s\S]*?id: 'booking-start-time',[\s\S]*?minutes: pickerMinutes/)
+  assert.match(source, /key: 'duration',[\s\S]*?id: 'booking-duration',[\s\S]*?minutes: durationMinuteOptions/)
+  assert.match(source, /v-for="control in timeControls"/)
+  assert.match(source, /<SInput\s+:id="control.id"/)
+  assert.match(source, /class="time-picker__toggle"/)
+  assert.match(source, /class="time-picker__menu"/)
+  assert.match(source, /v-model="control.hour.value"/)
+  assert.match(source, /v-model="control.minute.value"/)
+  assert.match(source, /\.time-picker__toggle\s*\{\s*position:\s*absolute/)
   assert.match(source, /\.time-picker__part select\s*\{/)
 })

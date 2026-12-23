@@ -28,6 +28,45 @@ const {
   applyPickedDuration, normalizeDurationInput, normalizeSearchStart,
   toggleTimeMenu, toggleDurationMenu, applyPickedTime
 } = useBookingTimeMenus({ props, emit })
+
+const timeControls = [
+  {
+    key: 'start',
+    id: 'booking-start-time',
+    label: '开始时间（08:00—22:00，24小时制）',
+    name: '开始时间',
+    input: 'searchStart',
+    placeholder: '9、9:00 或 09:00',
+    picker: timePicker,
+    trigger: timeToggle,
+    hour: pickerHour,
+    minute: pickerMinute,
+    hourOptions: 'hourOptions',
+    minutes: pickerMinutes,
+    changeEvent: 'change-start',
+    normalize: normalizeSearchStart,
+    toggle: toggleTimeMenu,
+    apply: applyPickedTime
+  },
+  {
+    key: 'duration',
+    id: 'booking-duration',
+    label: '学习时长',
+    name: '学习时长',
+    input: 'durationInput',
+    placeholder: '例如 01:30',
+    picker: durationPicker,
+    trigger: durationToggle,
+    hour: durationHour,
+    minute: durationMinute,
+    hourOptions: 'durationHourOptions',
+    minutes: durationMinuteOptions,
+    changeEvent: 'change-duration',
+    normalize: normalizeDurationInput,
+    toggle: toggleDurationMenu,
+    apply: applyPickedDuration
+  }
+]
 </script>
 <template>
   <section class="card responsive-compact booking-filter-card">
@@ -40,66 +79,43 @@ const {
     <p v-if="status.roomsLoading" role="status">正在加载自习室…</p>
     <SBanner v-if="status.roomsError" type="error" :title="status.roomsError"><SButton size="sm" :disabled="status.submitting || status.roomsLoading" @click="emit('retry-rooms')">重新加载自习室</SButton></SBanner>
     <div class="filter-group">
-      <div class="filter-row">
-        <label for="booking-start-time">开始时间（08:00—22:00，24小时制）</label>
-        <div ref="timePicker" class="time-picker">
-          <SInput id="booking-start-time" :model-value="form.searchStart" inputmode="text" maxlength="5" placeholder="9、9:00 或 09:00" :disabled="status.submitting || !form.policy" @update:model-value="emit('change-start', $event)" @focus="openTimeMenu = ''" @blur="normalizeSearchStart" />
-          <button ref="timeToggle" class="time-picker__toggle" type="button" :disabled="status.submitting || !form.policy" :aria-expanded="openTimeMenu === 'start'" aria-label="展开开始时间选项" aria-controls="booking-start-time-options" @click="toggleTimeMenu">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-          </button>
-          <div v-if="openTimeMenu === 'start'" id="booking-start-time-options" class="time-picker__menu" role="group" aria-label="开始时间选项">
-            <label class="time-picker__part">小时
-              <select v-model="pickerHour" @change="applyPickedTime">
-                <option disabled value="">请选择</option>
-                <option v-for="hour in form.hourOptions" :key="hour" :value="hour">{{ hour }}</option>
-              </select>
-            </label>
-            <label class="time-picker__part">分钟
-              <select v-model="pickerMinute" :disabled="!pickerHour" @change="applyPickedTime">
-                <option disabled value="">请选择</option>
-                <option v-for="minute in pickerMinutes" :key="minute" :value="minute">{{ minute }}</option>
-              </select>
-            </label>
-          </div>
-        </div>
-      </div>
-      <div class="filter-row">
-        <label for="booking-duration">学习时长</label>
-        <div ref="durationPicker" class="time-picker">
+      <div v-for="control in timeControls" :key="control.key" class="filter-row">
+        <label :for="control.id">{{ control.label }}</label>
+        <div :ref="element => { control.picker.value = element }" class="time-picker">
           <SInput
-            id="booking-duration"
-            :model-value="form.durationInput"
+            :id="control.id"
+            :model-value="form[control.input]"
             inputmode="text"
             maxlength="5"
-            placeholder="例如 01:30"
+            :placeholder="control.placeholder"
             :disabled="status.submitting || !form.policy"
-            @update:model-value="emit('change-duration', $event)"
+            @update:model-value="emit(control.changeEvent, $event)"
             @focus="openTimeMenu = ''"
-            @blur="normalizeDurationInput"
+            @blur="control.normalize"
           />
           <button
-            ref="durationToggle"
+            :ref="element => { control.trigger.value = element }"
             class="time-picker__toggle"
             type="button"
             :disabled="status.submitting || !form.policy"
-            :aria-expanded="openTimeMenu === 'duration'"
-            aria-label="展开学习时长选项"
-            aria-controls="booking-duration-options"
-            @click="toggleDurationMenu"
+            :aria-expanded="openTimeMenu === control.key"
+            :aria-label="`展开${control.name}选项`"
+            :aria-controls="openTimeMenu === control.key ? `${control.id}-options` : undefined"
+            @click="control.toggle"
           >
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
           </button>
-          <div v-if="openTimeMenu === 'duration'" id="booking-duration-options" class="time-picker__menu" role="group" aria-label="学习时长选项">
+          <div v-if="openTimeMenu === control.key" :id="`${control.id}-options`" class="time-picker__menu" role="group" :aria-label="`${control.name}选项`">
             <label class="time-picker__part">小时
-              <select v-model="durationHour" :disabled="status.submitting" @change="applyPickedDuration">
+              <select v-model="control.hour.value" :disabled="status.submitting" @change="control.apply">
                 <option disabled value="">请选择</option>
-                <option v-for="hour in form.durationHourOptions" :key="hour" :value="hour">{{ hour }}</option>
+                <option v-for="hour in form[control.hourOptions]" :key="hour" :value="hour">{{ hour }}</option>
               </select>
             </label>
             <label class="time-picker__part">分钟
-              <select v-model="durationMinute" :disabled="!durationHour || status.submitting" @change="applyPickedDuration">
-                <option v-if="!durationMinute" disabled value="">请选择</option>
-                <option v-for="minute in durationMinuteOptions" :key="minute" :value="minute">{{ minute }}</option>
+              <select v-model="control.minute.value" :disabled="!control.hour.value || status.submitting" @change="control.apply">
+                <option disabled value="">请选择</option>
+                <option v-for="minute in control.minutes.value" :key="minute" :value="minute">{{ minute }}</option>
               </select>
             </label>
           </div>
@@ -140,14 +156,15 @@ const {
 .booking-filter-card .filter-group { display: grid; grid-template-columns: 1fr; gap: 14px; }
 .booking-filter-card .panel-submit { margin-top: auto; padding-top: 32px; }
 .booking-filter-card .panel-submit :deep(.s-btn) { width: 100%; }
-.time-picker { position: relative; display: flex; align-items: center; gap: 8px; width: 100%; }
-.time-picker :deep(.s-input) { flex: 1; min-width: 0; }
+.time-picker { position: relative; width: 100%; }
+.time-picker :deep(.s-input__field) { padding-right: 44px; font-variant-numeric: tabular-nums; }
 .time-picker__toggle {
+  position: absolute;
+  inset: 3px 4px auto auto;
   display: grid;
   place-items: center;
-  flex: 0 0 38px;
-  width: 38px;
-  height: 34px;
+  width: 32px;
+  height: 30px;
   padding: 0;
   border: 0;
   border-radius: var(--r-md);
@@ -156,9 +173,11 @@ const {
   cursor: pointer;
   transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
-.time-picker__toggle:hover:not(:disabled) { background: var(--primary-faint); border-color: var(--primary); color: var(--primary); }
+.time-picker__toggle:hover:not(:disabled), .time-picker__toggle[aria-expanded="true"] { background: var(--primary-faint); color: var(--primary); }
+.time-picker__toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
 .time-picker__toggle:disabled { opacity: .55; cursor: not-allowed; }
 .time-picker__toggle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.time-picker__toggle[aria-expanded="true"] svg { transform: rotate(180deg); }
 .time-picker__menu {
   position: absolute;
   z-index: var(--z-popover);

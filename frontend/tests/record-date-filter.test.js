@@ -61,6 +61,8 @@ test('the calendar picker publishes valid ISO dates and clears an existing filte
 
   page.chooseDate('2026-02-30')
   assert.deepEqual(events.at(-1), ['validity-change', false])
+  page.chooseDate('0000-02-29')
+  assert.deepEqual(events.at(-1), ['validity-change', false])
   assert.equal(events.filter(([event]) => event === 'update:modelValue').length, 1)
 
   page.chooseDate('')
@@ -70,7 +72,7 @@ test('the calendar picker publishes valid ISO dates and clears an existing filte
 test('admin date filters render one full-width shared date picker control', async () => {
   const filter = await readFile(new URL('../src/components/RecordDateFilter.vue', import.meta.url), 'utf8')
   const picker = await readFile(new URL('../src/components/ui/SDatePicker.vue', import.meta.url), 'utf8')
-  assert.match(filter, /<SDatePicker[^>]*:placeholder="`选择\$\{label\}`"[^>]*:dialog-title="label"/)
+  assert.match(filter, /<SDatePicker[^>]*:placeholder="`选择\$\{label\}`"[^>]*:dialog-title="asDialog \? label : ''"[^>]*clearable/)
   assert.doesNotMatch(filter, /record-date-filter__part|type="text"/)
   assert.match(picker, /<span class="s-date__label">\{\{ modelValue \|\| placeholder \}\}<\/span>/)
   assert.doesNotMatch(picker, /.s-date--dialog \.s-date__trigger/)

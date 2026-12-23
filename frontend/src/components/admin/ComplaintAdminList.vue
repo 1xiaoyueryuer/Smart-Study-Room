@@ -1,6 +1,7 @@
 <script setup>
 import SButton from '../ui/SButton.vue'
 import SBanner from '../ui/SBanner.vue'
+import SortableTableHeader from './SortableTableHeader.vue'
 import RecordFilters from '../RecordFilters.vue'
 import RecordPageControls from '../RecordPageControls.vue'
 import ServiceTargetSummary from '../ServiceTargetSummary.vue'
@@ -29,7 +30,6 @@ defineEmits(['update:filters', 'apply', 'refresh', 'load-options', 'page', 'open
     <SBanner v-if="query.optionsError" type="warning" title="自习室和校园账号选项加载失败">
       <SButton size="sm" @click="$emit('load-options')">重试加载选项</SButton>
     </SBanner>
-    <p v-if="query.appliedSummary" class="muted">{{ query.appliedSummary }}</p>
     <p v-if="status.listLoading" role="status">正在读取管理列表…</p>
     <SBanner v-if="status.listError" type="error" :title="status.listError" />
     <p v-if="!query.loaded&&!status.listLoading&&!status.listError">尚未读取管理列表。</p>
@@ -40,10 +40,8 @@ defineEmits(['update:filters', 'apply', 'refresh', 'load-options', 'page', 'open
         <table class="table management-table">
           <thead>
             <tr>
-              <th v-for="column in sorting.columns" :key="column.key" :aria-sort="sorting.sort.key===column.key?(sorting.sort.direction==='asc'?'ascending':'descending'):'none'">
-                <button type="button" class="sort-button" :disabled="status.busy||status.listLoading" :aria-label="sorting.buttonLabel(column)" @click="$emit('sort', column.key)">{{ column.label }} <span aria-hidden="true">{{ sorting.indicator(column.key) }}</span></button>
-              </th>
-              <th>详情</th>
+              <SortableTableHeader v-for="column in sorting.columns" :key="column.key" :column="column" :sort="sorting.sort" :disabled="status.busy || status.listLoading" @sort="$emit('sort', $event)" />
+              <th scope="col">详情</th>
             </tr>
           </thead>
           <tbody>
@@ -73,19 +71,16 @@ defineEmits(['update:filters', 'apply', 'refresh', 'load-options', 'page', 'open
 .level-tabs button { all: unset; padding: 7px 16px; border: 1px solid var(--border); border-radius: 999px; font-size: var(--fs-body-sm); color: var(--text-2); cursor: pointer; }
 .level-tabs button:hover { border-color: var(--border-strong); }
 .level-tabs button.active { border-color: var(--primary); background: var(--primary-faint); color: var(--primary-active); font-weight: 600; }
-.management-table { min-width: 1120px; }
+.management-table { min-width: 920px; }
 .management-table th, .management-table td { padding-left: 12px; padding-right: 12px; }
 .management-table th:nth-child(1) { width: 10%; }
-.management-table th:nth-child(2) { width: 14%; }
+.management-table th:nth-child(2) { width: 13%; }
 .management-table th:nth-child(3) { width: 8%; }
 .management-table th:nth-child(4) { width: 9%; }
 .management-table th:nth-child(5) { width: 14%; }
-.management-table th:nth-child(6) { width: 13%; }
-.management-table th:nth-child(7) { width: 25%; }
-.management-table th:nth-child(8) { width: 7%; }
-.sort-button { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: inherit; white-space: nowrap; cursor: pointer; }
-.sort-button:hover { color: var(--primary-active); }
-.sort-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; border-radius: 2px; }
-.sort-button:disabled { cursor: wait; opacity: .7; }
-.sort-button span { margin-left: 3px; color: var(--text-3); font-size: .9em; }
+.management-table th:nth-child(6) { width: 14%; }
+.management-table th:nth-child(7) { width: 20%; }
+.management-table th:nth-child(8) { width: 12%; }
+.management-table :is(th, td):last-child { position: sticky; right: 0; z-index: 2; background: var(--surface); box-shadow: -1px 0 var(--border); }
+.management-table th:last-child { background: var(--surface-2); }
 </style>

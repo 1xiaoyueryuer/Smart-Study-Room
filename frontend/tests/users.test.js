@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { userPayload, contactPayload, campusIdentityError } from '../src/components/admin/userForm.js'
 import * as userManagement from '../src/composables/useUserManagement.js'
+import { usePagination } from '../src/composables/usePagination.js'
 
 const valid = () => ({ username: 'new-user', real_name: '测试用户', campus_id: '202630001', role: 'staff', status: 'active', phone: '', email: '', password: '123456', reason: '创建教学账号' })
 test('creation requires identity and operation reason; credentials honor BCrypt byte limit', () => {
@@ -50,14 +51,15 @@ async function management(overrides = {}) {
     '../../stores/auth': { ROLE_LABELS: { student: '学生', staff: '教职工', admin: '管理员' }, useAuthStore: () => ({ user: { id: 1 }, setUser: value => { effects.profile = value } }) },
     '../../api/admin': api,
     './userForm.js': { userPayload },
-    '../../composables/usePagination': { usePagination: items => ({ page: { value: 1 }, pages: { value: 1 }, pageItems: items }) },
+    '../../composables/usePagination': { usePagination },
     './UserImport.vue': { default: {} },
+    './SortableTableHeader.vue': { default: {} },
     '../ui/feedback': { message: { success() {} }, promptDialog: async () => ({ value: '测试理由' }) }
   }
   for (const name of ['SButton', 'SInput', 'SSelect', 'SDialog', 'STag', 'SEmpty', 'SBanner']) mocks[`../ui/${name}.vue`] = { default: {} }
   const context = vm.createContext({ TextEncoder, defineEmits: () => (_, value) => effects.summaries.push(value), defineExpose() {} })
   const source = (await readFile(new URL('../src/components/admin/UserManagement.vue', import.meta.url), 'utf8')).split('<script setup>')[1].split('</script>')[0]
-  const module = new vm.SourceTextModule(source + '\nexport { form, editing, openCreate, openEdit, saveUser, loadUsers, dialog, formError, error }', { context })
+  const module = new vm.SourceTextModule(source + '\nexport { form, editing, openCreate, openEdit, saveUser, loadUsers, dialog, formError, error, userSearch, userPage, userPageItems, sortUsers }', { context })
   await module.link(specifier => {
     const exports = specifier.endsWith('/useUserManagement.js') ? userManagement : mocks[specifier]
     assert.ok(exports, specifier)
@@ -108,4 +110,20 @@ test('a stale list read cannot overwrite a newer refresh after import', async ()
   await older
   assert.equal(page.effects.summaries.length, 1)
   assert.equal(page.effects.summaries[0].total, 1)
+})
+
+test('user column sorting runs across matching pages and resets to the first page', async () => {
+  const users = Array.from({ length: 13 }, (_, index) => ({ ...valid(), id: index + 1, campus_id: `U${index + 1}`, real_name: `测试用户${index + 1}` }))
+  users.push({ ...valid(), id: 14, campus_id: 'U99', real_name: '另一个账号', username: 'other' })
+  const page = await management({ listUsers: async () => ({ data: users }) })
+  await page.loadUsers()
+  page.userSearch.value = '测试用户'
+  page.userPage.value = 2
+  assert.deepEqual(page.userPageItems.value.map(user => user.id), [11, 12, 13])
+  page.sortUsers('campus_id')
+  page.userPage.value = 2
+  page.sortUsers('campus_id')
+  assert.equal(page.userPage.value, 1)
+  assert.deepEqual(page.userPageItems.value.map(user => user.id), [13, 12, 11, 10, 9, 8, 7, 6, 5, 4])
+  assert.equal(page.userSearch.value, '测试用户')
 })

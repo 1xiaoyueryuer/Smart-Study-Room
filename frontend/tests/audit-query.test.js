@@ -9,10 +9,11 @@ import {createRecordPager} from '../src/composables/recordPage.js'
 import {offsetInstant} from '../src/composables/restrictionForm.js'
 import {formatCampusDateTime} from '../src/composables/campusDateTime.js'
 import * as adminAuditLogic from '../src/composables/useAdminAudit.js'
+import * as auditPresentation from '../src/composables/auditPresentation.js'
 const meta=(id=1,extra={})=>({id,actor_id:null,actor_username:null,action:'reservation.complete',object_type:'reservation',object_id:'0070',reason:'公开操作依据',occurred_at:'2026-10-30T20:00+08:00',redaction:{omitted_fields:2,truncated_values:1,redacted_values:1,omitted_items:3,notice:'部分字段已脱敏或省略'},...extra})
 const pageData=(query,items=[meta()],total=45)=>({items,total,page:query.page,page_size:query.page_size,server_now:'2026-10-30T20:00+08:00'})
 const detail=id=>({...meta(id),before_values:{status:'pending',version:1},after_values:{status:'checked_in',version:2},private_note:'DO_NOT_RENDER',subject:{campus_id:'DO_NOT_RENDER'}})
-async function component(overrides={}){const calls=[],cleanup=[],api={listAuditEvents:async query=>{calls.push(['list',structuredClone(query)]);return{data:pageData(query)}},getAuditEvent:async id=>{calls.push(['detail',id]);return{data:detail(id)}},...overrides},source=(await readFile(new URL('../src/components/admin/AdminAudit.vue',import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],context=vm.createContext({defineExpose(){}}),module=new vm.SourceTextModule(source+'\nexport {pager,items,loading,error,filters,snapshot,snapshotQuery,selected,detail,detailLoading,detailError,open,fields,actorText,actionText,objectText,pretty,queryForAudit,validMeta,validRedaction,formatCampusDateTime}',{context});await module.link(specifier=>{const values=specifier==='vue'?{...vue,onMounted(){},onBeforeUnmount:fn=>cleanup.push(fn)}:specifier==='../../api/audit'?api:specifier.endsWith('/recordPage.js')?{createRecordPager}:specifier.endsWith('/restrictionForm.js')?{offsetInstant}:specifier.endsWith('/campusDateTime.js')?{formatCampusDateTime}:specifier.endsWith('/useAdminAudit.js')?adminAuditLogic:{default:{}};return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context})});await module.evaluate();return{...module.namespace,calls,cleanup,context}}
+async function component(overrides={}){const calls=[],cleanup=[],api={listAuditEvents:async query=>{calls.push(['list',structuredClone(query)]);return{data:pageData(query)}},getAuditEvent:async id=>{calls.push(['detail',id]);return{data:detail(id)}},...overrides},source=(await readFile(new URL('../src/components/admin/AdminAudit.vue',import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],context=vm.createContext({defineExpose(){}}),module=new vm.SourceTextModule(source+'\nexport {pager,items,loading,error,filters,snapshot,snapshotQuery,selected,detail,detailLoading,detailError,open,fields,actorText,actionText,objectText,presentation,auditObjectText,auditReason,queryForAudit,validMeta,validRedaction,formatCampusDateTime}',{context});await module.link(specifier=>{const values=specifier==='vue'?{...vue,onMounted(){},onBeforeUnmount:fn=>cleanup.push(fn)}:specifier==='../../api/audit'?api:specifier.endsWith('/recordPage.js')?{createRecordPager}:specifier.endsWith('/restrictionForm.js')?{offsetInstant}:specifier.endsWith('/campusDateTime.js')?{formatCampusDateTime}:specifier.endsWith('/auditPresentation.js')?auditPresentation:specifier.endsWith('/useAdminAudit.js')?adminAuditLogic:{default:{}};return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context})});await module.evaluate();return{...module.namespace,calls,cleanup,context}}
 test('audit adapters expose only the two read-only GET paths and exact filter parameters',async()=>{
  const calls=[],context=vm.createContext({}),module=new vm.SourceTextModule(await readFile(new URL('../src/api/audit.js',import.meta.url),'utf8'),{context});await module.link(()=>new vm.SyntheticModule(['default'],function(){this.setExport('default',{get:(...args)=>calls.push(args)})},{context}));await module.evaluate();const query={page:2,page_size:20,actor_id:3,object_type:'reservation',object_id:'0070',action:'reservation.complete'};module.namespace.listAuditEvents(query);module.namespace.getAuditEvent(9);assert.equal(calls[0][0],'/admin/audit-events');assert.equal(calls[0][1].params,query);assert.equal(calls[1][0],'/admin/audit-events/9');assert.deepEqual(Object.keys(module.namespace),['getAuditEvent','listAuditEvents'])
 })
@@ -28,10 +29,59 @@ test('detail switches clear old data, errors and late reads cannot display anoth
 test('safe detail requires exact metadata and all nonnegative redaction counters instead of fabricating complete raw data',async()=>{
  const p=await component({getAuditEvent:async id=>({data:{...detail(id),redaction:{omitted_fields:0,truncated_values:0,notice:'missing counters'}}})});await p.open(1);assert.equal(p.detail.value,null);assert.match(p.detailError.value,/安全投影不完整/);for(const patch of [{omitted_fields:-1},{redacted_values:'0'},{omitted_items:null}])assert.equal(p.validRedaction({...meta().redaction,...patch}),false);assert.equal(p.validMeta(meta()),true)
 })
-test('audit snapshot JSON formats nested timestamp fields and preserves other values',async()=>{
- const p=await component(),value=p.pretty({occurred_at:'2026-11-26T11:32:49.890793+08:00',nested:[{checkin_deadline:'2026-11-26T04:32:49Z'}],settled_at:'历史记录未登记',reason:'保留原文'})
- assert.match(value,/2026-11-26 11:32:49/);assert.match(value,/2026-11-26 12:32:49/);assert.match(value,/保留原文/);assert.match(value,/历史记录未登记/);assert.doesNotMatch(value,/2026-11-26T/)
+async function auditHtml(page) {
+  const source = await readFile(new URL('../src/components/admin/AdminAudit.vue', import.meta.url), 'utf8')
+  const { descriptor } = parse(source)
+  const compiled = compileTemplate({ source: descriptor.template.content, filename: 'AdminAudit.vue', id: 'audit-safe', ssr: true, ssrCssVars: [] })
+  assert.equal(compiled.errors.length, 0)
+  const module = new vm.SourceTextModule(compiled.code, { context: page.context })
+  await module.link(specifier => {
+    const values = specifier === 'vue' ? vue : ssr
+    return new vm.SyntheticModule(Object.keys(values), function () {
+      for (const [key, value] of Object.entries(values)) this.setExport(key, value)
+    }, { context: page.context })
+  })
+  await module.evaluate()
+  const app = vue.createSSRApp({ setup: () => page, ssrRender: module.namespace.ssrRender })
+  for (const name of ['SButton', 'SBanner', 'RecordFilters', 'RecordPageControls']) app.component(name, { render: () => null })
+  app.component('SDialog', { setup(_, { slots }) { return () => vue.h('div', slots.default?.()) } })
+  return { html: await ssr.renderToString(app), source }
+}
+
+test('audit displays business values and omits technical fields and projection diagnostics', async () => {
+  const page = await component()
+  await page.pager.refresh()
+  await page.open(1)
+  const { html, source } = await auditHtml(page)
+  assert.match(html, /系统/)
+  assert.match(html, /预约 · #0070/)
+  assert.match(html, /状态<\/td><td>待签到<\/td><td>使用中/)
+  assert.match(html, /<summary>查看变更记录<\/summary>/)
+  assert.match(html, /部分内容已省略或脱敏/)
+  assert.doesNotMatch(html, /pending|checked_in|DO_NOT_RENDER|version|省略字段|省略数组项|截断值|脱敏值/)
+  assert.doesNotMatch(source, /<pre|request\.post|request\.put/)
 })
-test('actual audit template renders safe before/after, distinct omission/masking counters and system actor without private metadata or write controls',async()=>{
- const p=await component();await p.pager.refresh();await p.open(1);const source=await readFile(new URL('../src/components/admin/AdminAudit.vue',import.meta.url),'utf8'),{descriptor}=parse(source),compiled=compileTemplate({source:descriptor.template.content,filename:'AdminAudit.vue',id:'audit-safe',ssr:true,ssrCssVars:[]}),module=new vm.SourceTextModule(compiled.code,{context:p.context});assert.equal(compiled.errors.length,0);await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[k,v]of Object.entries(values))this.setExport(k,v)},{context:p.context})});await module.evaluate();const app=vue.createSSRApp({setup:()=>p,ssrRender:module.namespace.ssrRender});for(const name of ['SButton','SBanner','RecordFilters','RecordPageControls'])app.component(name,{render:()=>null});app.component('SDialog',{setup(_,{slots}){return()=>vue.h('div',[slots.default?.()])}});const html=await ssr.renderToString(app);assert.match(html,/系统/);assert.match(html,/pending/);assert.match(html,/checked_in/);assert.match(html,/省略字段2/);assert.match(html,/截断值1/);assert.match(html,/脱敏值1/);assert.match(html,/省略数组项3/);assert.match(html,/<summary>查看变更记录<\/summary>/);assert.doesNotMatch(html,/DO_NOT_RENDER/);assert.doesNotMatch(source,/@click=.*(delete|edit|save|hide)|request\.post|request\.put/)
+
+test('a system timeout shows the work order and business deadline without a snapshot or the detection reason', async () => {
+  const row = {
+    ...meta(1, { action: 'complaint.target_overdue', object_type: 'complaint', object_id: '22', reason: '内部检测登记说明' }),
+    before_values: {},
+    after_values: { kind: 'acceptance', due_at: '2026-10-30T09:00:00Z', detected_at: '2026-10-30T09:15:00Z', source: 'legacy_derived' }
+  }
+  const page = await component({ getAuditEvent: async () => ({ data: row }) })
+  await page.open(1)
+  const { html } = await auditHtml(page)
+  assert.match(html, /工单超时/)
+  assert.match(html, /SQ-000022/)
+  assert.match(html, /受理截止时间<\/span>2026-10-30 17:00:00/)
+  assert.doesNotMatch(html, /查看变更记录|内部检测登记说明|操作理由|legacy_derived|detected_at|2026-10-30 17:15:00/)
+})
+
+test('opening hours use business labels when the safe projection omits individual hours', () => {
+  const change = auditPresentation.auditDetailPresentation({
+    ...meta(),
+    before_values: { weekly: [{ weekday: 1, windows: [] }], exceptions: { hidden: true } },
+    after_values: { weekly: [{ weekday: 1, windows: [{}] }], status: 'constructor', version: 2 }
+  })
+  assert.deepEqual(change.changes, [{ label: '星期一', before: '闭馆', after: '开放' }])
 })

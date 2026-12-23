@@ -44,21 +44,12 @@ export function parseDescriptionField(description) {
 }
 export function userFacingComplaintDescription(record) {
   const description = String(record?.description || '').trim()
-  const details = description.match(/(?:^|\r?\n)具体情况：\s*(?:\r?\n)?([\s\S]*)$/)
-  if (details) return details[1].trim()
-
-  if (record?.service_kind === 'facility_repair' || description.startsWith('【设施报修】')) {
-    return description
-      .replace(/^【设施报修】[^\r\n]*(?:\r?\n|$)/u, '')
-      .replace(/^系统自动分级：[\s\S]*?(?=\r?\n|$)(?:\r?\n|$)/u, '')
-      .trim()
-  }
-
-  if (record?.service_kind === 'other_service' || description.startsWith('【其他服务问题】')) {
-    return description.replace(/^【其他服务问题】诉求类型：[\s\S]*?(?:\r?\n|$)/u, '').trim()
-  }
-
-  return description
+  const header = /^(?:【设施报修】故障类型：|【其他服务问题】诉求类型：)[^\r\n]*(?:\r?\n|$)/u
+  if (!header.test(description)) return description
+  return description.replace(header, '')
+    .replace(/^系统自动分级：[^\r\n]*(?:\r?\n|$)/u, '')
+    .replace(/^具体情况：\s*/u, '')
+    .trim()
 }
 export function complaintDisplayType(record) { return record?.type === 'service' ? ({ facility_repair: '设施报修', other_service: '其他服务问题' }[record.service_kind] || '历史服务问题（类别未留存）') : complaintTypes[record?.type] || record?.type || '投诉' }
 export function impactScopeText(value) { return impactScopes.find(item => item.value === value)?.label || value || '未填写' }

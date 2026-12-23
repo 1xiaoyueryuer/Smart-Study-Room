@@ -5,6 +5,7 @@ import { useRecordDateFilter } from '../composables/useRecordDateFilter.js'
 const props = defineProps({
   modelValue: { type: String, default: '' },
   label: { type: String, required: true },
+  asDialog: Boolean,
   disabled: Boolean
 })
 const emit = defineEmits(['update:modelValue', 'validity-change'])
@@ -15,7 +16,15 @@ const { chooseDate } = useRecordDateFilter({ props, emit })
 <template>
   <div class="record-date-filter">
     <span>{{ label }}</span>
-    <SDatePicker :model-value="modelValue" :placeholder="`选择${label}`" :dialog-title="label" :disabled="disabled" @change="chooseDate" />
+    <SDatePicker
+      :model-value="modelValue"
+      :placeholder="`选择${label}`"
+      :accessible-label="modelValue ? `${label}：${modelValue}` : `选择${label}`"
+      :dialog-title="asDialog ? label : ''"
+      :disabled="disabled"
+      clearable
+      @change="chooseDate"
+    />
   </div>
 </template>
 
