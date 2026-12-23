@@ -8,7 +8,7 @@ import { ref,computed,createSSRApp } from 'vue'
 import * as vue from 'vue'
 import * as ssr from 'vue/server-renderer'
 import { compileTemplate,parse } from '@vue/compiler-sfc'
-import { ownerComplaintActions,complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses } from '../src/composables/complaintForm.js'
+import { ownerComplaintActions,complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses,userFacingComplaintDescription } from '../src/composables/complaintForm.js'
 import { formatCampusDateTime } from '../src/composables/campusDateTime.js'
 import * as complaintVisibility from '../src/composables/complaintVisibility.js'
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
@@ -167,7 +167,7 @@ test('actual record SSR keeps current feedback, historical feedback, objection a
   const source=await readFile(new URL('../src/components/ComplaintRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),compiled=compileTemplate({source:descriptor.template.content,filename:'ComplaintRecord.vue',id:'s16record',ssr:true,ssrCssVars:[]}),context=vm.createContext({}),module=new vm.SourceTextModule(compiled.code,{context})
   await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate()
   const record={...awaiting(),status:'closed',closure_type:'auto_closed',closed_at:'2026-11-06T09:00:01+08:00',events:[{id:1,type:'feedback',result:'第一次反馈',basis:'第一次公开依据',feedback_deadline:'2026-11-05T09:00+08:00',created_at:'2026-10-29T09:00+08:00'},{id:2,type:'objected',description:'第一次异议',created_at:'2026-10-30T08:00+08:00'},{id:3,type:'auto_closed',source:'system',actor_display_name:null,occurred_at:'2026-11-06T09:00+08:00',created_at:'2026-11-06T09:00:01+08:00'}]}
-  const app=createSSRApp({props:['record','targetProgress'],setup:()=>({complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses,formatCampusDateTime,eventLabel:event=>({submitted:'本人提交',accepted:'已受理并说明初步安排',verification:'核实',feedback:'正式反馈',auto_closed:'系统结案'}[event.type]||event.type)}),ssrRender:module.namespace.ssrRender},{record});app.component('ProtectedAttachment',{render:()=>null});app.component('ServiceTargetSummary',{render:()=>null});const html=await ssr.renderToString(app)
+  const app=createSSRApp({props:['record'],setup:()=>({complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses,descriptionText:computed(()=>userFacingComplaintDescription(record)),formatCampusDateTime,eventLabel:event=>({submitted:'本人提交',accepted:'已受理并说明初步安排',verification:'核实',feedback:'正式反馈',auto_closed:'系统结案'}[event.type]||event.type)}),ssrRender:module.namespace.ssrRender},{record});app.component('ProtectedAttachment',{render:()=>null});const html=await ssr.renderToString(app)
   assert.match(html,/工程模拟公开结果/);assert.match(html,/第一次反馈/);assert.match(html,/第一次异议/);assert.match(html,/反馈期限届满且未收到回应，系统自动结案/);assert.match(html,/系统自动结案|系统结案/);assert.doesNotMatch(html,/本人确认反馈并结案|记录人：null/)
 })
 test('feedback notification types use server filters and typed complaint links',async()=>{

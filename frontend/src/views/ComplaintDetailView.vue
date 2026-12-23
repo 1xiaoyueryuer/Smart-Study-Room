@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { getCampusComplaintPhoto, getCampusComplaintThumbnail, getComplaint, withdrawComplaint, confirmComplaintFeedback, objectComplaintFeedback, respondComplaintFeedback, updateComplaintVisibility } from '../api/complaint'
-import { useServiceTargetClock } from '../composables/useServiceTargetClock.js'
 import { ownerComplaintActions } from '../composables/complaintForm.js'
 import { complaintVisibilityPayload, visibilityLabels } from '../composables/complaintVisibility.js'
 import { confirmDialog } from '../components/ui/feedback'
@@ -25,7 +24,6 @@ const actionResults={withdraw:'投诉已撤回。',confirm:'已确认历史反�
 const actionApis={withdraw:withdrawComplaint,confirm:confirmComplaintFeedback,object:objectComplaintFeedback,respond:respondComplaintFeedback}
 let sequence=0,scope=0,alive=true
 let promptedFeedbackKey=''
-const targetClock=useServiceTargetClock({records:computed(()=>record.value?[record.value]:[]),blocked:computed(()=>busy.value||loading.value),onDue:()=>load({preserve:true})})
 async function load({afterWrite=false,allowDuringWrite=false,preserve=false}={}){if((submitting.value||unknown.value)&&!afterWrite&&!allowDuringWrite)return false;const ticket=++sequence,id=props.id;loading.value=true;error.value='';if(!afterWrite&&!preserve)record.value=null
   try{const response=await getComplaint(id);if(alive&&ticket===sequence){if(String(response.data?.id)!==String(id)||!Array.isArray(response.data?.attachments)||!Array.isArray(response.data?.events))throw new Error('详情返回不完整');record.value=response.data;const feedbackKey=`${id}:${record.value.current_feedback?.id||''}`;if(record.value.status==='processed'&&record.value.allowed_actions?.includes('respond')&&feedbackKey!==promptedFeedbackKey){promptedFeedbackKey=feedbackKey;responseOutcome.value='';responseRating.value=null;responseDialogOpen.value=true}if(afterWrite){if(['object','respond'].includes(pending.value?.action))description.value='';pending.value=null;readPending.value=false}return true}}
   catch(failure){if(alive&&ticket===sequence)error.value=afterWrite?'暂时无法加载处理进度。':failure.message;return false}
@@ -172,7 +170,7 @@ onBeforeUnmount(()=>{alive=false;sequence++;scope++})
         <SButton v-if="unknown" :loading="submitting" @click="retryUnknown">重试上次操作</SButton>
       </SBanner>
       <SBanner v-if="writeNotice" type="success" :title="writeNotice" />
-      <ComplaintRecord v-if="record && !loading" :record="record" :target-progress="targetClock.progress(record)" compact />
+      <ComplaintRecord v-if="record && !loading" :record="record" />
       <section v-if="record && !loading" class="owner-visibility" aria-label="可见范围">
         <div class="visibility-heading">
           <div><h3>可见范围</h3><p class="muted">{{ visibilityLabels[visibilityDraft ? visibilityDraft.visibility : currentVisibility] }}</p></div>

@@ -4,7 +4,6 @@ import { useRoute } from 'vue-router'
 import { getCampusComplaintPhoto, getCampusComplaintThumbnail, listCampusComplaints, listMyComplaints, getComplaint } from '../api/complaint'
 import { complaintStatuses, complaintCategory, complaintNumber, isFacilityRepair, parseRepair } from '../composables/complaintForm.js'
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
-import { useServiceTargetClock } from '../composables/useServiceTargetClock.js'
 import ComplaintForm from '../components/ComplaintForm.vue'
 import ComplaintCampusCard from '../components/ComplaintCampusCard.vue'
 import ComplaintRecord from '../components/ComplaintRecord.vue'
@@ -37,7 +36,6 @@ const detailLoading = ref(false)
 const detailError = ref('')
 let detailSequence = 0, alive = true
 
-const targetClock = useServiceTargetClock({records: items, blocked: computed(() => loading.value || !!formComponent.value?.targetReadBlocked), onDue: () => load()})
 const load = () => pager.refresh()
 
 const categories = [
@@ -205,7 +203,7 @@ onBeforeUnmount(() => { alive = false; detailSequence++; pager.dispose(); campus
         </div>
         <p v-if="detailLoading" role="status">正在加载详情…</p>
         <SBanner v-if="detailError" type="error" title="暂时无法加载这条记录"><SButton size="sm" @click="selectItem({id:selectedId})">重新加载详情</SButton></SBanner>
-        <ComplaintRecord v-if="detail && !detailLoading" :record="detail" :target-progress="targetClock.progress(detail)" compact />
+        <ComplaintRecord v-if="detail && !detailLoading" :record="detail" />
         <SEmpty v-else-if="!detailLoading && !detailError" description="选择一条记录查看处理进度" />
       </section>
     </div>

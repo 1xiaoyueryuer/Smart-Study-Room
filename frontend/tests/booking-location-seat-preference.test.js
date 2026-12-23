@@ -81,3 +81,21 @@ test('location options keep the missing label last while sorting real values in 
     { value: MISSING_LOCATION, label: '楼栋未登记' }
   ])
 })
+
+test('booking start time and learning duration share one input and picker style', async () => {
+  const source = await readFile(new URL('../src/views/BookingView.vue', import.meta.url), 'utf8')
+  const startIndex = source.indexOf('ref="timePicker" class="time-picker"')
+  const durationIndex = source.indexOf('ref="durationPicker" class="time-picker"')
+  const preferencesIndex = source.indexOf('class="pref-chips"')
+  assert.ok(startIndex > 0 && durationIndex > startIndex && preferencesIndex > durationIndex)
+  const startControl = source.slice(startIndex, durationIndex)
+  const durationControl = source.slice(durationIndex, preferencesIndex)
+  for (const [name, control] of [['开始时间', startControl], ['学习时长', durationControl]]) {
+    assert.match(control, /<SInput/)
+    assert.match(control, /class="time-picker__toggle"/)
+    assert.match(control, /class="time-picker__menu"/)
+    assert.match(control, /class="time-picker__part"/)
+  }
+  assert.match(source, /\.time-picker :deep\(\.s-input\)\{flex:1;min-width:0\}/)
+  assert.match(source, /\.time-picker__part select\s*\{/)
+})

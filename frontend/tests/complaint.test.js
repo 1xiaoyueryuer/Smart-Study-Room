@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { complaintPayload, repairPriority, complaintDisplayType, serviceKinds, serviceTopics, validateEvidenceFile, serviceProgressPayload, complaintCategory, isFacilityRepair, parseDescriptionField } from '../src/composables/complaintForm.js'
+import { complaintPayload, repairPriority, complaintDisplayType, serviceKinds, serviceTopics, validateEvidenceFile, serviceProgressPayload, complaintCategory, isFacilityRepair, parseDescriptionField, userFacingComplaintDescription } from '../src/composables/complaintForm.js'
 
 const base = { description: '工程模拟说明', items: [], context: null }
 
@@ -142,4 +142,18 @@ test('multi-line, long-label or non-field descriptions stay as body text', () =>
   assert.equal(parseDescriptionField('这是一个超过二十个字的非常长的问题描述前缀内容：回答'), null)
   assert.equal(parseDescriptionField('台灯坏了。具体情况：晚上无法看书'), null)
   assert.equal(parseDescriptionField('备注：'), null)
+})
+
+test('owner-facing descriptions omit generated service metadata and keep the submitted situation', () => {
+  const repair = {
+    service_kind: 'facility_repair',
+    description: '【设施报修】故障类型：网络或设备；影响范围：one_seat；安全风险：无安全风险。系统自动分级：3级（3级 · 一个座位或单台设施不可用）。\n具体情况：\n路由器指示灯不亮，附近无法连接网络。'
+  }
+  assert.equal(userFacingComplaintDescription(repair), '路由器指示灯不亮，附近无法连接网络。')
+  const otherService = {
+    service_kind: 'other_service',
+    description: '【其他服务问题】诉求类型：环境卫生。\n具体情况：\n靠窗桌面有灰尘。'
+  }
+  assert.equal(userFacingComplaintDescription(otherService), '靠窗桌面有灰尘。')
+  assert.equal(userFacingComplaintDescription({ description: '普通投诉文字' }), '普通投诉文字')
 })

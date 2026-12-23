@@ -65,14 +65,12 @@ test('actual target template distinguishes unresolved, completed without due, wi
   const local=await targetHtml(row(),{remaining_seconds:0,awaiting_check:true,overdue_seconds:null});assert.match(local,/待服务端核对/);assert.doesNotMatch(local,/服务端已确认超时/)
 })
 
-test('actual owner page auto-read preserves prior target on failure, respects write locks and rejects a late old target response',async()=>{
-  const source=(await readFile(new URL('../src/views/ComplaintDetailView.vue',import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0]
-  const props={id:'88'},pending=[],cleanup=[];let binding,changed
-  const context=vm.createContext({defineProps:()=>props,crypto:{randomUUID:()=> 'fixed-key'}}),module=new vm.SourceTextModule(source+'\nexport {record,error,load,refresh,submitting,unknown,readPending,description}',{context})
-  await module.link(async specifier=>{const values=specifier==='vue'?{ref:vue.ref,computed:vue.computed,watch:(value,fn)=>{changed=fn;fn()},onBeforeUnmount:fn=>cleanup.push(fn)}:specifier==='../api/complaint'?{getCampusComplaintPhoto(){},getCampusComplaintThumbnail(){},getComplaint:id=>new Promise((resolve,reject)=>pending.push({id,resolve,reject})),withdrawComplaint(){},confirmComplaintFeedback(){},objectComplaintFeedback(){},updateComplaintVisibility(){}}:specifier.endsWith('useServiceTargetClock.js')?{useServiceTargetClock:options=>{binding=options;return{progress:()=>null}}}:specifier.endsWith('complaintForm.js')?{ownerComplaintActions:()=>[]}:specifier.endsWith('complaintVisibility.js')?await import('../src/composables/complaintVisibility.js'):specifier.endsWith('/feedback')?{confirmDialog:async()=>{}}:{default:{}};return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();const page=module.namespace
-  const detail=id=>({...row(),id,events:[],attachments:[]});pending.shift().resolve({data:detail(88)});await settle();page.description.value='原输入'
-  page.submitting.value=true;assert.equal(binding.blocked.value,true);page.submitting.value=false;page.unknown.value=true;assert.equal(binding.blocked.value,true);page.unknown.value=false;page.readPending.value=true;assert.equal(binding.blocked.value,true);page.readPending.value=false
-  const auto=binding.onDue();pending.shift().reject(new Error('工程模拟核对失败'));await auto;assert.equal(page.record.value.id,88);assert.equal(page.record.value.service_target.status,'running');assert.match(page.error.value,/核对失败/);assert.equal(page.description.value,'原输入')
-  const retry=page.refresh();pending.shift().resolve({data:detail(88)});await retry;assert.equal(page.error.value,'')
-  const old=binding.onDue(),oldRequest=pending.shift();props.id='99';changed();pending.shift().resolve({data:detail(99)});await settle();oldRequest.resolve({data:detail(88)});await old;assert.equal(page.record.value.id,99);cleanup.forEach(fn=>fn())
+test('owner complaint details omit service target diagnostics while admin management retains target tracking',async()=>{
+  const ownerPage=await readFile(new URL('../src/views/ComplaintDetailView.vue',import.meta.url),'utf8')
+  const publicRecord=await readFile(new URL('../src/components/ComplaintRecord.vue',import.meta.url),'utf8')
+  const adminPage=await readFile(new URL('../src/components/admin/ComplaintManagement.vue',import.meta.url),'utf8')
+  assert.doesNotMatch(ownerPage,/useServiceTargetClock|target-progress|targetProgress/)
+  assert.doesNotMatch(publicRecord,/ServiceTargetSummary|triage_priority/)
+  assert.match(adminPage,/useServiceTargetClock/)
+  assert.match(adminPage,/<ServiceTargetSummary :record="item" :progress="targetClock\.progress\(item\)"/)
 })

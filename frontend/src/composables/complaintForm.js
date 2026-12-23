@@ -42,6 +42,24 @@ export function parseDescriptionField(description) {
   const match = text.match(/^([^：:。；;]{1,20})[：:]\s*(\S.*)$/)
   return match ? { label: match[1].trim(), value: match[2].trim() } : null
 }
+export function userFacingComplaintDescription(record) {
+  const description = String(record?.description || '').trim()
+  const details = description.match(/(?:^|\r?\n)具体情况：\s*(?:\r?\n)?([\s\S]*)$/)
+  if (details) return details[1].trim()
+
+  if (record?.service_kind === 'facility_repair' || description.startsWith('【设施报修】')) {
+    return description
+      .replace(/^【设施报修】[^\r\n]*(?:\r?\n|$)/u, '')
+      .replace(/^系统自动分级：[\s\S]*?(?=\r?\n|$)(?:\r?\n|$)/u, '')
+      .trim()
+  }
+
+  if (record?.service_kind === 'other_service' || description.startsWith('【其他服务问题】')) {
+    return description.replace(/^【其他服务问题】诉求类型：[\s\S]*?(?:\r?\n|$)/u, '').trim()
+  }
+
+  return description
+}
 export function complaintDisplayType(record) { return record?.type === 'service' ? ({ facility_repair: '设施报修', other_service: '其他服务问题' }[record.service_kind] || '历史服务问题（类别未留存）') : complaintTypes[record?.type] || record?.type || '投诉' }
 export function impactScopeText(value) { return impactScopes.find(item => item.value === value)?.label || value || '未填写' }
 export function complaintNumber(id) { const value=Number(id);return Number.isSafeInteger(value)&&value>0?`SQ-${String(value).padStart(6,'0')}`:'SQ-待生成' }

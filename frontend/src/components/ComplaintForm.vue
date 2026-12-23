@@ -311,7 +311,7 @@ onBeforeUnmount(()=>{queue.dispose();alive=false;scope++;choicesSequence++;conte
       </SBanner>
       <p v-if="reading" role="status">正在加载详情…</p>
       <SBanner v-if="readError" type="error" :title="readError"><SButton :loading="reading" @click="refreshCreated">重新加载详情</SButton></SBanner>
-      <ComplaintRecord :record="record || receipt" compact />
+      <ComplaintRecord :record="record || receipt" />
       <div class="actions">
         <RouterLink :to="`/complaints/${receipt.id}`">查看处理进度</RouterLink>
         <SButton :disabled="reading" @click="reset">新建求助</SButton>

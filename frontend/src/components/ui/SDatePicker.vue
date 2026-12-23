@@ -140,8 +140,8 @@ function onTriggerKeydown(e) {
           <path d="M8 3v4M16 3v4M3.5 10.5h17" />
         </svg>
       </span>
-      <span v-if="!dialogTitle" class="s-date__label">{{ modelValue || placeholder }}</span>
-      <span v-if="!dialogTitle" class="s-date__chevron" :class="{ 'is-open': open }" aria-hidden="true">
+      <span class="s-date__label">{{ modelValue || placeholder }}</span>
+      <span class="s-date__chevron" :class="{ 'is-open': calendarOpen }" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
       </span>
     </button>
@@ -201,19 +201,6 @@ function onTriggerKeydown(e) {
 .s-date {
   width: 100%;
   min-width: 0;
-}
-
-.s-date--dialog {
-  width: auto;
-  flex: none;
-}
-
-.s-date--dialog .s-date__trigger {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
 }
 
 .s-date__trigger {
