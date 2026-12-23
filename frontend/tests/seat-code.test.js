@@ -1,6 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import vm from 'node:vm'
+import * as checkinFlow from '../src/composables/useCheckinFlow.js'
+import * as seatCodePanelLogic from '../src/composables/useSeatCodePanel.js'
 import { inflateSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
@@ -94,7 +96,7 @@ test('camera permission errors persist and explicit retry can start camera',asyn
 async function moduleFrom(source,mocks,extra={}) {
   const context=vm.createContext(extra)
   const m=new vm.SourceTextModule(source,{context})
-  await m.link(specifier=>{const values=mocks[specifier]||(specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})})
+  await m.link(specifier=>{const values=mocks[specifier]||(specifier.endsWith('/useCheckinFlow.js')?checkinFlow:specifier.endsWith('/useSeatCodePanel.js')?seatCodePanelLogic:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})})
   await m.evaluate();return m.namespace
 }
 async function view(file,mocks,exports,extra={}) {const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0];return moduleFrom(source+`\nexport {${exports}}`,mocks,extra)}
@@ -132,7 +134,7 @@ test('API adapters use explicit code body, own reservation detail and Bearer blo
   admin.rotateSeatCode(3,{version:2,reason:'更换打印件'});assert.equal(calls.at(-1)[1],'/admin/seats/3/code/rotate')
 })
 test('mine navigates to scan route instead of old bodyless checkin; printing uses safe DOM and loaded image',async()=>{
-  const mine=await readFile(new URL('../src/views/MyReservationsView.vue',import.meta.url),'utf8')
+  const mine=(await Promise.all(['../src/views/MyReservationsView.vue','../src/composables/useMyReservationsActions.js'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.match(mine,/router.push\(\{ name: 'checkin'/);assert.doesNotMatch(mine,/checkinReservation/)
   const routes=await readFile(new URL('../src/router/index.js',import.meta.url),'utf8');assert.match(routes,/path: '\/mine\/:id\/checkin'/)
   const admin=await readFile(new URL('../src/components/admin/SeatCodePanel.vue',import.meta.url),'utf8')

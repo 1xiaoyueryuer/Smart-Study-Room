@@ -1,15 +1,16 @@
 <script setup>
 import { onMounted, onUnmounted, ref } from 'vue'
 import HeaderPanel from './HeaderPanel.vue'
+import { usePageHelp } from '../composables/usePageHelp.js'
 
 defineProps({ title: String })
-const media = window.matchMedia('(max-width: 1024px)')
-const narrow = ref(media.matches)
 const panel = ref(null)
-const isHelpOpen = ref(false)
-function sync() { panel.value?.close(); narrow.value = media.matches }
-onMounted(() => media.addEventListener('change', sync))
-onUnmounted(() => media.removeEventListener('change', sync))
+const { narrow, isHelpOpen, start, stop } = usePageHelp({
+  getMedia: () => window.matchMedia('(max-width: 1024px)'),
+  getPanel: () => panel.value
+})
+onMounted(start)
+onUnmounted(stop)
 </script>
 
 <template>

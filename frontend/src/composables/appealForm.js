@@ -1,4 +1,6 @@
 import {offsetInstant} from './restrictionForm.js'
+import {violationLabels} from './recordLabels.js'
+export {violationLabels}
 export const appealBlockedText = {
   revoked: '这条违规已撤销。',
   pending: '你已提交申诉，正在等待审核。',
@@ -6,7 +8,6 @@ export const appealBlockedText = {
   before_notification: '这条违规暂未开放申诉。',
   deadline_passed: '申诉期限已过。',
 }
-export const violationLabels={abandon:'开始后主动放弃',no_show:'超时未签到',occupation_refusal:'核实拒不配合占座'}
 export function appealPayload(description,items){const text=String(description||'').trim();if(!text||text.length>2000)throw new Error('请填写1至2000字的申诉说明')
   if(items.length>3||items.some(item=>item.phase!=='uploaded'||!item.metadata?.id))throw new Error('请成功上传全部已选照片，或明确移除失败照片后再提交')
   const attachment_ids=items.map(item=>item.metadata.id);if(new Set(attachment_ids).size!==attachment_ids.length)throw new Error('不能重复关联同一份材料')

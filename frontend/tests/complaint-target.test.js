@@ -6,6 +6,7 @@ import * as vue from 'vue'
 import * as ssr from 'vue/server-renderer'
 import { compileTemplate,parse } from '@vue/compiler-sfc'
 import { targetProjection,targetFingerprint,formatTargetDuration } from '../src/composables/useServiceTargetClock.js'
+import * as complaintDetailLogic from '../src/composables/useComplaintDetail.js'
 const settle=()=>new Promise(resolve=>setImmediate(resolve))
 const row=(patch={})=>({id:88,server_now:'2026-10-30T10:00:00+08:00',campus_zone:'Asia/Shanghai',service_target:{kind:'acceptance',calculation_status:'calculated',status:'running',anchor_at:'2026-10-30T09:45:02+08:00',due_at:'2026-10-30T10:00:02+08:00',remaining_seconds:2,reason:'工程模拟：提交时开放',room_version:1,calculated_at:'2026-10-30T09:45:02+08:00',basis:'open_at_submission',completed_at:null,stopped_at:null,was_late:null,overdue_event:null,...patch}})
 async function clock({initial=[row()],onDue=async()=>{},locked=false}={}) {
@@ -67,10 +68,16 @@ test('actual target template distinguishes unresolved, completed without due, wi
 
 test('owner complaint details omit service target diagnostics while admin management retains target tracking',async()=>{
   const ownerPage=await readFile(new URL('../src/views/ComplaintDetailView.vue',import.meta.url),'utf8')
+  const ownerWorkspace=await readFile(new URL('../src/composables/useComplaintDetail.js',import.meta.url),'utf8')
+  const complaintList=await readFile(new URL('../src/views/ComplaintsView.vue',import.meta.url),'utf8')
+  const complaintWorkspace=await readFile(new URL('../src/composables/useComplaintsWorkspace.js',import.meta.url),'utf8')
   const publicRecord=await readFile(new URL('../src/components/ComplaintRecord.vue',import.meta.url),'utf8')
+  const detailPanel=await readFile(new URL('../src/components/ComplaintDetailPanel.vue',import.meta.url),'utf8')
+  const receiptPanel=await readFile(new URL('../src/components/ComplaintReceiptPanel.vue',import.meta.url),'utf8')
   const adminPage=await readFile(new URL('../src/components/admin/ComplaintManagement.vue',import.meta.url),'utf8')
-  assert.doesNotMatch(ownerPage,/useServiceTargetClock|target-progress|targetProgress/)
-  assert.doesNotMatch(publicRecord,/ServiceTargetSummary|triage_priority/)
+  const adminList=await readFile(new URL('../src/components/admin/ComplaintAdminList.vue',import.meta.url),'utf8')
+  assert.doesNotMatch(ownerPage+ownerWorkspace+complaintList+complaintWorkspace,/useServiceTargetClock|targetProgress|targetClock/)
+  assert.doesNotMatch(publicRecord+detailPanel+receiptPanel,/ServiceTargetSummary|triage_priority/)
   assert.match(adminPage,/useServiceTargetClock/)
-  assert.match(adminPage,/<ServiceTargetSummary :record="item" :progress="targetClock\.progress\(item\)"/)
+  assert.match(adminList,/<ServiceTargetSummary :record="item" :progress="records\.progress\(item\)"/)
 })

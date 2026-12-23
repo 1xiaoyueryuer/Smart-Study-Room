@@ -1,86 +1,39 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue'
+import { ref } from 'vue'
 import SButton from './ui/SButton.vue'
 import SDialog from './ui/SDialog.vue'
+import { useEvidenceThumbnails } from '../composables/useEvidenceThumbnails.js'
 
 const props = defineProps({
-  items: { type: Array, required: true },
-  disabled: Boolean,
-  uploading: Boolean,
-  uploadDisabled: Boolean,
-  complaintPrivacy: Boolean,
-  campusPhotoSelection: Boolean
+  queue: { type: Object, required: true },
+  policy: { type: Object, required: true }
 })
 const emit = defineEmits(['select', 'retry', 'remove'])
 const input = ref(null)
-const replacement = shallowRef(null)
-const previewKey = ref(null)
-const thumbnails = shallowRef(new Map())
-const previewIndex = computed(() => props.items.findIndex(item => item.key === previewKey.value))
-const previewUrl = computed(() => thumbnails.value.get(previewKey.value)?.url)
-const statuses = {
-  queued: '上传中',
-  uploading: '上传中',
-  uploaded: '已上传',
-  error: '上传失败',
-  expired: '已失效'
-}
-
-watch(() => props.items.map(({ key, file, validated }) => ({ key, file, validated })), entries => {
-  const previous = thumbnails.value
-  const next = new Map()
-  for (const { key, file, validated } of entries) {
-    if (!validated || typeof Blob === 'undefined' || !(file instanceof Blob)) continue
-    const existing = previous.get(key)
-    next.set(key, existing?.file === file ? existing : { file, url: URL.createObjectURL(file) })
-  }
-  for (const [key, image] of previous) {
-    if (next.get(key) !== image) URL.revokeObjectURL(image.url)
-  }
-  thumbnails.value = next
-  if (!next.has(previewKey.value)) previewKey.value = null
-}, { immediate: true })
-
-onBeforeUnmount(() => {
-  for (const image of thumbnails.value.values()) URL.revokeObjectURL(image.url)
+const {
+  previewKey,thumbnails,previewIndex,previewUrl,statuses,
+  openPicker,select,replaceOrRetry
+}=useEvidenceThumbnails({
+  items:()=>props.queue.items,emit,getInput:()=>input.value,urlApi:URL,blobClass:Blob
 })
-
-function openPicker(item = null) {
-  replacement.value = item
-  input.value.multiple = !item
-  input.value.click()
-}
-
-function select(event) {
-  emit('select', event, replacement.value)
-  replacement.value = null
-}
-
-function replaceOrRetry(item) {
-  if (item.phase === 'expired' || (item.phase === 'error' && item.validated && !item.error)) {
-    emit('retry', item)
-    return
-  }
-  openPicker(item)
-}
 </script>
 
 <template>
   <section class="evidence-queue">
     <div class="evidence-heading">
       <h3>可选照片（最多 3 张）</h3>
-      <span class="muted">{{ campusPhotoSelection ? '所选公开照片对校园用户可见' : complaintPrivacy ? '仅你和受理管理员可见' : '仅你和管理员可见' }}</span>
+      <span class="muted">{{ policy.campusPhotoSelection ? '所选公开照片对校园用户可见' : policy.complaintPrivacy ? '仅你和受理管理员可见' : '仅你和管理员可见' }}</span>
     </div>
     <input
       ref="input"
       type="file"
       accept="image/png,image/jpeg"
       hidden
-      :disabled="disabled || uploading || uploadDisabled"
+      :disabled="queue.disabled || queue.uploading || queue.uploadDisabled"
       @change="select"
     />
     <div class="evidence-grid">
-      <article v-for="(item, index) in items" :key="item.key" class="photo-card">
+      <article v-for="(item, index) in queue.items" :key="item.key" class="photo-card">
         <SButton
           v-if="thumbnails.has(item.key)"
           class="photo-thumb"
@@ -102,16 +55,16 @@ function replaceOrRetry(item) {
             v-if="item.phase === 'uploaded' || item.phase === 'error' || item.phase === 'expired'"
             size="sm"
             variant="ghost"
-            :disabled="disabled || uploading || uploadDisabled"
+            :disabled="queue.disabled || queue.uploading || queue.uploadDisabled"
             @click="replaceOrRetry(item)"
           >{{ item.phase === 'uploaded' ? '替换' : '重新上传' }}</SButton>
-          <SButton size="sm" variant="ghost" :disabled="disabled || uploading" @click="emit('remove', item)">移除</SButton>
+          <SButton size="sm" variant="ghost" :disabled="queue.disabled || queue.uploading" @click="emit('remove', item)">移除</SButton>
         </div>
       </article>
       <SButton
-        v-if="items.length < 3 && !uploadDisabled"
+        v-if="queue.items.length < 3 && !queue.uploadDisabled"
         class="photo-add"
-        :disabled="disabled || uploading"
+        :disabled="queue.disabled || queue.uploading"
         @click="openPicker()"
       ><span aria-hidden="true">＋</span>添加照片</SButton>
     </div>

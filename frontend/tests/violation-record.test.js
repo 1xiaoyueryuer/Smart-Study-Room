@@ -6,7 +6,7 @@ import * as vue from 'vue'
 import * as ssr from 'vue/server-renderer'
 import { compileTemplate, parse } from '@vue/compiler-sfc'
 import { formatCampusDateTime } from '../src/composables/campusDateTime.js'
-import { violationLabels } from '../src/composables/appealForm.js'
+import { violationLabels, violationStatuses } from '../src/composables/recordLabels.js'
 
 const record = (extra = {}) => ({
   id: 9,
@@ -35,8 +35,8 @@ async function renderViolation(recordValue) {
   await scriptModule.link(specifier => {
     const values = specifier.endsWith('/campusDateTime.js')
       ? { formatCampusDateTime }
-      : specifier.endsWith('/appealForm.js')
-        ? { violationLabels }
+      : specifier.endsWith('/recordLabels.js')
+        ? { violationLabels, violationStatuses }
         : null
     assert.ok(values, specifier)
     return new vm.SyntheticModule(Object.keys(values), function () {

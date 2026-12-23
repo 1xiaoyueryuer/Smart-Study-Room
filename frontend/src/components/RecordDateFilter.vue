@@ -1,6 +1,6 @@
 <script setup>
-import { watch } from 'vue'
 import SDatePicker from './ui/SDatePicker.vue'
+import { useRecordDateFilter } from '../composables/useRecordDateFilter.js'
 
 const props = defineProps({
   modelValue: { type: String, default: '' },
@@ -9,20 +9,7 @@ const props = defineProps({
 })
 const emit = defineEmits(['update:modelValue', 'validity-change'])
 
-function isValidDate(value) {
-  if (!value) return true
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
-  const date = new Date(`${value}T00:00:00Z`)
-  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value
-}
-
-function chooseDate(value) {
-  const valid = isValidDate(value)
-  emit('validity-change', valid)
-  if (valid) emit('update:modelValue', value)
-}
-
-watch(() => props.modelValue, value => emit('validity-change', isValidDate(value)), { immediate: true })
+const { chooseDate } = useRecordDateFilter({ props, emit })
 </script>
 
 <template>

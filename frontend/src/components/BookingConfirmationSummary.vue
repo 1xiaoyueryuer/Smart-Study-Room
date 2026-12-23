@@ -1,11 +1,6 @@
 <script setup>
 defineProps({
-  roomName: { type: String, required: true },
-  seatNo: { type: String, required: true },
-  date: { type: String, required: true },
-  start: { type: String, required: true },
-  end: { type: String, required: true },
-  minutes: { type: Number, required: true }
+  booking: { type: Object, required: true }
 })
 </script>
 
@@ -14,19 +9,19 @@ defineProps({
     <dl class="booking-confirmation__details">
       <div class="booking-confirmation__room">
         <dt>自习室</dt>
-        <dd>{{ roomName }}</dd>
+        <dd>{{ booking.roomName }}</dd>
       </div>
       <div class="booking-confirmation__seat">
         <dt>座位</dt>
-        <dd>{{ seatNo }}</dd>
+        <dd>{{ booking.seatNo }}</dd>
       </div>
       <div class="booking-confirmation__schedule">
         <dt>预约时段</dt>
         <dd>
-          <time :datetime="date">{{ date }}</time>
+          <time :datetime="booking.date">{{ booking.date }}</time>
           <div class="booking-confirmation__time">
-            <strong>{{ start }}–{{ end }}</strong>
-            <span>{{ minutes }} 分钟</span>
+            <strong>{{ booking.start }}–{{ booking.end }}</strong>
+            <span>{{ booking.minutes }} 分钟</span>
           </div>
         </dd>
       </div>

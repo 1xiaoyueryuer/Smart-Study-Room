@@ -1,158 +1,31 @@
 <script setup>
-import { ref, shallowRef, computed, onMounted, onBeforeUnmount, nextTick, watch } from 'vue'
-import { gsap } from 'gsap'
+import { ref, computed } from 'vue'
 import BookingRestrictionNotice from '../BookingRestrictionNotice.vue'
 import SButton from '../ui/SButton.vue'
-import { feedbackState } from '../ui/feedback'
 import { matchesSeatPreferences, rankSeatsByPreference, seatState, stateLabels, stateColors } from './seatPresentation'
+import { useSeatExplorerShell } from '../../composables/useSeatExplorerShell.js'
 
 const props = defineProps({
-  origin: Object, room: Object, seats: Array, preferences: Array, selectedId: Number,
-  selectedWindow: Object, date: String, start: String, end: String, loading: Boolean,
-  submitting: Boolean, browsingOnly: Boolean, submitError: String,
-  restrictionRecords: { type: Array, default: () => [] }, eligibilityCheckedAt: String,
-  policyReady: Boolean, shortfall: String, checkBookingResult: Boolean
+  shell: { type: Object, required: true },
+  roomData: { type: Object, required: true },
+  schedule: { type: Object, required: true },
+  policy: { type: Object, required: true }
 })
 const emit = defineEmits(['select', 'update:start', 'update:end', 'submit', 'closed'])
 const panel = ref(null), backdrop = ref(null), content = ref(null), snapshot = ref(null)
-const Scene = shallowRef(null), error = ref(''), ready = ref(false), closing = ref(false), opening = ref(true), view = ref('overview')
-const selected = computed(() => props.seats.find(s => s.id === props.selectedId))
-const rankedSeats = computed(() => rankSeatsByPreference(props.seats, props.preferences))
+const selected = computed(() => props.roomData.seats.find(s => s.id === props.roomData.selectedId))
+const rankedSeats = computed(() => rankSeatsByPreference(props.roomData.seats, props.roomData.preferences))
 const legendLabels = computed(() => ({
   ...stateLabels,
-  available: props.browsingOnly ? '当天有空档' : stateLabels.available,
-  no_window: props.browsingOnly ? '当天无空档' : stateLabels.no_window,
+  available: props.policy.browsingOnly ? '当天有空档' : stateLabels.available,
+  no_window: props.policy.browsingOnly ? '当天无空档' : stateLabels.no_window,
 }))
 const sceneRef = ref(null)
-const canExperience = computed(() => ready.value && props.room?.enabled && !error.value && selected.value?.status === 'available' && selected.value?.matching_windows?.length > 0)
-watch(canExperience, valid => { if (!valid && view.value === 'firstPerson') view.value = 'overview' })
-const busy = computed(() => props.loading || props.submitting || opening.value || closing.value || !!feedbackState.box)
-let sceneLoadFrame = 0
-let animation, ctx, alive = true, restoreFocus, previousOverflow, originalVisibility, background, wasInert, clone
-const reduced = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches
-// Measure the untransformed layout once; never fit/revert the live panel mid-animation.
-function originTransform() {
-  const source = props.origin.getBoundingClientRect()
-  const width = panel.value.offsetWidth, height = panel.value.offsetHeight
-  const overlay = panel.value.parentElement.getBoundingClientRect()
-  return { x: source.left - (overlay.left + (overlay.width - width) / 2),
-    y: source.top - (overlay.top + (overlay.height - height) / 2),
-    scaleX: source.width / width, scaleY: source.height / height }
-}
-function refreshSnapshot() {
-  const width = props.origin.offsetWidth, height = props.origin.offsetHeight
-  clone = props.origin.cloneNode(true)
-  clone.removeAttribute('id'); clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'))
-  // Preserve the source card's line wrapping and grid layout at both handoff points.
-  Object.assign(clone.style, { width: `${width}px`, height: `${height}px`, maxWidth: 'none',
-    boxSizing: 'border-box', margin: '0', visibility: 'visible', overflow: 'hidden',
-    transformOrigin: '0 0', transform: `scale(${panel.value.clientWidth / width}, ${panel.value.clientHeight / height})` })
-  clone.inert = true
-  snapshot.value.replaceChildren(clone)
-}
-// Keep module evaluation, model construction and the first WebGL render off the opening tween.
-function finishOpening() {
-  opening.value = false
-  gsap.set(panel.value, { willChange: 'auto' })
-  sceneLoadFrame = requestAnimationFrame(() => {
-    sceneLoadFrame = requestAnimationFrame(async () => {
-      if (!alive || closing.value) return
-      try {
-        const module = await import('./SeatScene.vue')
-        if (alive && !closing.value) Scene.value = module.default
-      } catch { if (alive && !closing.value) error.value = '3D 资源加载失败，请返回平面图后重试。' }
-    })
-  })
-}
-function close(force = false) {
-  if (closing.value || (!force && props.submitting)) return
-  closing.value = true
-  cancelAnimationFrame(sceneLoadFrame)
-  gsap.set(panel.value, { willChange: 'transform' })
-  animation?.kill()
-  gsap.killTweensOf([panel.value, content.value, snapshot.value, backdrop.value])
-  opening.value = false
-  refreshSnapshot()
-  const duration = reduced() ? .12 : .45
-  ctx.add(() => {
-    gsap.to(content.value, { opacity: 0, duration: duration * .55 })
-    gsap.to(snapshot.value, { autoAlpha: 1, duration: duration * .65 })
-    gsap.to(backdrop.value, { opacity: 0, duration })
-    if (props.origin?.isConnected && !reduced()) {
-      animation = gsap.to(panel.value, { ...originTransform(), duration, ease: 'power3.inOut', overwrite: 'auto', onComplete: () => emit('closed') })
-    } else animation = gsap.to(panel.value, { opacity: 0, duration, onComplete: () => emit('closed') })
-  })
-}
+const { Scene,error,ready,view,canExperience,busy,close }=useSeatExplorerShell({
+  props,emit,panel,backdrop,content,snapshot,getSelected:()=>selected.value
+})
 defineExpose({ close: () => close(true) })
-function focusables(root) { return [...root.querySelectorAll('button:not(:disabled), select:not(:disabled), a[href], summary, [tabindex="0"]')].filter(el => el.getClientRects().length) }
-function onKey(e) {
-  const top = document.querySelector('.msgbox__panel')
-  const root = top || panel.value
-  if (!root) return
-  if (e.key === 'Escape') {
-    if (feedbackState.box) return
-    e.preventDefault(); e.stopPropagation(); close()
-  }
-  if (e.key === 'Tab') {
-    const items = focusables(root), first = items[0], last = items.at(-1)
-    if (!first) { e.preventDefault(); root.focus(); return }
-    if (e.shiftKey && (document.activeElement === first || !root.contains(document.activeElement))) { e.preventDefault(); last.focus() }
-    else if (!e.shiftKey && (document.activeElement === last || !root.contains(document.activeElement))) { e.preventDefault(); first.focus() }
-  }
-}
-watch(() => feedbackState.box, async box => {
-  await nextTick()
-  if (!alive) return
-  const root = box ? document.querySelector('.msgbox__panel') : panel.value
-  if (root) (focusables(root)[0] || root).focus({ preventScroll: true })
-})
-function resized() {
-  // A resize must not force an unfinished tween to its endpoint.
-  if (opening.value || closing.value) return
-  panel.value.style.width = ''
-  panel.value.style.height = ''
-}
-function chooseFromList(e) { const s = props.seats.find(s => String(s.id) === e.target.value); if (s) emit('select', s) }
-onMounted(() => {
-  restoreFocus = document.activeElement
-  previousOverflow = document.body.style.overflow
-  document.body.style.overflow = 'hidden'
-  background = document.getElementById('app')
-  wasInert = background?.inert
-  if (background) background.inert = true
-  originalVisibility = props.origin.style.visibility
-  // Freeze layout dimensions while the visual shell travels between the two rectangles.
-  const bounds = panel.value.getBoundingClientRect()
-  panel.value.style.width = `${bounds.width}px`
-  panel.value.style.height = `${bounds.height}px`
-  refreshSnapshot()
-  props.origin.style.visibility = 'hidden'
-  ctx = gsap.context(() => {}, panel.value)
-  ctx.add(() => {
-    const duration = reduced() ? .12 : .55
-    gsap.set(panel.value, { willChange: 'transform' })
-    gsap.set(content.value, { opacity: 0 })
-    if (!reduced()) {
-      gsap.set(panel.value, originTransform())
-      animation = gsap.to(panel.value, { x: 0, y: 0, scaleX: 1, scaleY: 1,
-        duration, ease: 'power3.inOut', onComplete: finishOpening })
-    } else animation = gsap.from(panel.value, { opacity: 0, duration, onComplete: finishOpening })
-    gsap.fromTo(backdrop.value, { opacity: 0 }, { opacity: 1, duration })
-    gsap.to(snapshot.value, { autoAlpha: 0, delay: duration * .25, duration: duration * .65 })
-    gsap.to(content.value, { opacity: 1, delay: duration * .3, duration: duration * .7 })
-  })
-  panel.value.focus({ preventScroll: true })
-  document.addEventListener('keydown', onKey, true)
-  window.addEventListener('resize', resized)
-})
-onBeforeUnmount(() => {
-  alive = false; cancelAnimationFrame(sceneLoadFrame); animation?.kill(); ctx?.revert()
-  document.removeEventListener('keydown', onKey, true); window.removeEventListener('resize', resized)
-  document.body.style.overflow = previousOverflow
-  if (background) background.inert = wasInert
-  if (props.origin) props.origin.style.visibility = originalVisibility
-  restoreFocus?.isConnected && restoreFocus.focus({ preventScroll: true })
-})
+function chooseFromList(e) { const s = props.roomData.seats.find(s => String(s.id) === e.target.value); if (s) emit('select', s) }
 </script>
 
 <template>
@@ -164,10 +37,10 @@ onBeforeUnmount(() => {
         <div ref="content" class="explorer-content">
           <header class="explorer-head">
             <div>
-              <h3 id="explorer-title">{{ room?.name || '自习室' }} <span>{{ browsingOnly ? '3D 浏览' : '3D 选座' }}</span></h3>
-              <p>{{ date }}<template v-if="selectedWindow"> · {{ start }}–{{ end }}</template></p>
+              <h3 id="explorer-title">{{ roomData.room?.name || '自习室' }} <span>{{ policy.browsingOnly ? '3D 浏览' : '3D 选座' }}</span></h3>
+              <p>{{ schedule.date }}<template v-if="schedule.selectedWindow"> · {{ schedule.start }}–{{ schedule.end }}</template></p>
             </div>
-            <button class="explorer-close" aria-label="关闭 3D 选座" :disabled="submitting" @click="close()">×</button>
+            <button class="explorer-close" aria-label="关闭 3D 选座" :disabled="shell.submitting" @click="close()">×</button>
           </header>
           <div class="explorer-toolbar">
             <div class="view-switch" aria-label="切换视角">
@@ -177,30 +50,30 @@ onBeforeUnmount(() => {
             </div>
             <div class="explorer-legend"><span v-for="(label, state) in Object.fromEntries(Object.entries(legendLabels).filter(([state]) => state !== 'occupied'))" :key="state"><i :style="{ background: stateColors[state] }" />{{ label }}</span></div>
           </div>
-          <div class="explorer-stage" :aria-busy="!ready || loading">
-            <component :is="Scene" v-if="Scene && !error && room" ref="sceneRef" :room="room" :seats="seats" :preferences="preferences" :selected-id="selectedId" :view="view" :blocked="busy || !room?.enabled" :selection-enabled="!browsingOnly && !loading && !submitting" :browsing-only="browsingOnly" @select="emit('select', $event)" @ready="ready = true" @error="error = $event" @manual-view="view = ''" @exit-first-person="view = 'overview'" />
-            <div v-if="error || !ready || loading" class="scene-message">
-              <strong role="status">{{ error ? '暂时无法显示 3D' : loading ? '正在更新座位…' : '正在加载 3D…' }}</strong>
+          <div class="explorer-stage" :aria-busy="!ready || shell.loading">
+            <component :is="Scene" v-if="Scene && !error && roomData.room" ref="sceneRef" :room="roomData.room" :seats="roomData.seats" :preferences="roomData.preferences" :selected-id="roomData.selectedId" :view="view" :blocked="busy || !roomData.room?.enabled" :selection-enabled="!policy.browsingOnly && !shell.loading && !shell.submitting" :browsing-only="policy.browsingOnly" @select="emit('select', $event)" @ready="ready = true" @error="error = $event" @manual-view="view = ''" @exit-first-person="view = 'overview'" />
+            <div v-if="error || !ready || shell.loading" class="scene-message">
+              <strong role="status">{{ error ? '暂时无法显示 3D' : shell.loading ? '正在更新座位…' : '正在加载 3D…' }}</strong>
               <SButton v-if="error" @click="close()">返回座位平面图</SButton>
             </div>
             <div v-if="ready && !error && view === 'firstPerson'" class="seated-tools"><span aria-live="polite">正在体验 {{ selected?.seat_no }}</span><button :disabled="busy" @click="sceneRef?.resetLook()">回正视线</button></div>
             <div v-if="ready && !error" class="scene-hint">
-              <template v-if="browsingOnly">拖动旋转 · 滚轮 / 双指缩放<span v-if="!restrictionRecords.length"> · 填写预约条件后可选座</span></template>
+              <template v-if="policy.browsingOnly">拖动旋转 · 滚轮 / 双指缩放<span v-if="!policy.restrictionRecords.length"> · 填写预约条件后可选座</span></template>
               <template v-else-if="view === 'firstPerson'">拖动 / 方向键环视 · 点击总览退出体验</template>
               <template v-else>拖动旋转 · 滚轮 / 双指缩放 · 点击桌椅选座</template>
             </div>
           </div>
-          <p v-if="shortfall" role="status" class="explorer-shortfall">{{ shortfall }}</p>
-          <div v-if="submitError" class="explorer-submit-error">
-            <span role="alert">{{ submitError }}</span>
-            <RouterLink v-if="checkBookingResult" :to="{ name: 'mine' }">查看我的预约</RouterLink>
+          <p v-if="policy.shortfall" role="status" class="explorer-shortfall">{{ policy.shortfall }}</p>
+          <div v-if="policy.submitError" class="explorer-submit-error">
+            <span role="alert">{{ policy.submitError }}</span>
+            <RouterLink v-if="policy.checkBookingResult" :to="{ name: 'mine' }">查看我的预约</RouterLink>
           </div>
-          <BookingRestrictionNotice v-if="restrictionRecords.length" class="explorer-restrictions" :records="restrictionRecords" :checked-at="eligibilityCheckedAt" />
+          <BookingRestrictionNotice v-if="policy.restrictionRecords.length" class="explorer-restrictions" :records="policy.restrictionRecords" :checked-at="policy.eligibilityCheckedAt" />
           <footer class="explorer-footer">
-            <label class="seat-list"><span class="sr-only">按编号选择座位</span><select :value="selectedId ?? ''" :disabled="busy || !!error || browsingOnly" @change="chooseFromList"><option value="" disabled>按编号选座</option><option v-for="s in rankedSeats" :key="s.id" :value="s.id" :disabled="browsingOnly || s.status !== 'available' || !s.matching_windows?.length">{{ s.seat_no }} · {{ legendLabels[seatState(s, selectedId, preferences, browsingOnly)] }}{{ matchesSeatPreferences(s, preferences) ? ' · 偏好' : '' }}</option></select></label>
-            <div>
-              <SButton variant="primary" size="lg" :disabled="!policyReady || !room?.enabled || !selected || !selectedWindow || busy || !!error || !!restrictionRecords.length" :loading="submitting" :aria-describedby="restrictionRecords.length ? 'explorer-disabled-reason' : undefined" @click="emit('submit')">提交预约</SButton>
-              <p v-if="restrictionRecords.length" id="explorer-disabled-reason" class="explorer-disabled-reason">预约暂停期间无法提交。</p>
+            <label class="seat-list"><span class="sr-only">按编号选择座位</span><select :value="roomData.selectedId ?? ''" :disabled="busy || !!error || policy.browsingOnly" @change="chooseFromList"><option value="" disabled>按编号选座</option><option v-for="s in rankedSeats" :key="s.id" :value="s.id" :disabled="policy.browsingOnly || s.status !== 'available' || !s.matching_windows?.length">{{ s.seat_no }} · {{ legendLabels[seatState(s, roomData.selectedId, roomData.preferences, policy.browsingOnly)] }}{{ matchesSeatPreferences(s, roomData.preferences) ? ' · 偏好' : '' }}</option></select></label>
+            <div class="explorer-submit-group">
+              <SButton variant="primary" size="lg" :disabled="!policy.policyReady || !roomData.room?.enabled || !selected || !schedule.selectedWindow || busy || !!error || !!policy.restrictionRecords.length" :loading="shell.submitting" :aria-describedby="policy.restrictionRecords.length ? 'explorer-disabled-reason' : undefined" @click="emit('submit')">提交预约</SButton>
+              <p v-if="policy.restrictionRecords.length" id="explorer-disabled-reason" class="explorer-disabled-reason">预约暂停期间无法提交。</p>
             </div>
           </footer>
         </div>
@@ -211,8 +84,9 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .explorer-shortfall { color: var(--amber-strong); padding: 8px 20px; font-size: var(--fs-caption); }
-.explorer-restrictions { margin: 0 20px 8px; max-height: 165px; overflow: auto; }
-.explorer-disabled-reason { margin: 5px 0 0; font-size: var(--fs-caption); }
+.explorer-restrictions { margin: 12px 20px 8px; max-height: 165px; overflow: auto; }
+.explorer-submit-group { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.explorer-disabled-reason { margin: 0; font-size: var(--fs-caption); }
 .explorer-submit-error { display: flex; flex-wrap: wrap; gap: 6px 12px; color: var(--red-strong); padding: 10px 20px; font-size: var(--fs-caption); }
 .seat-explorer { position: fixed; inset: 0; z-index: var(--z-dialog); display: grid; place-items: center; }
 .explorer-backdrop { position: absolute; inset: 0; background: rgb(20 29 43 / 35%); }

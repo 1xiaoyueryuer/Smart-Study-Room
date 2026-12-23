@@ -8,6 +8,7 @@ import { windowKey, validateWindowSlot, queryRequiredMinutes, shortfallText } fr
 import { operationReason } from '../src/components/admin/userForm.js'
 import { ref, computed } from 'vue'
 import { usePagination } from '../src/composables/usePagination.js'
+import * as resourceManagement from '../src/composables/useResourceManagement.js'
 
 const room = () => ({ id: 1, name: '测试空间', building: '教学楼', floor: 'B1', location: '东侧', enabled: true, seat_count: 2, capacity: 1, bookable_capacity: 1, seat_rows: 30, seat_cols: 30, version: 3, open_time: '08:00', close_time: '22:00', description: '' })
 const seat = () => ({ id: 2, seat_no: 'A1', row_no: 1, col_no: 1, zone: 'regular', status: 'available', has_power: false, near_window: false, occupied: false, bookable_for_slot: true, opening_windows: [{start:'08:00',end:'22:00'}], version: 5 })
@@ -16,7 +17,7 @@ async function script(path, mocks, exports, extra = {}) {
   const context = vm.createContext({ defineEmits: () => () => {}, defineExpose() {}, ...extra })
   const module = new vm.SourceTextModule(source + `\nexport { ${exports} }`, { context })
   await module.link(specifier => {
-    const values = mocks[specifier] || (specifier.endsWith('.vue') ? { default: {} } : null)
+    const values = mocks[specifier] || (specifier.endsWith('.vue') ? { default: {} } : specifier.endsWith('/useResourceManagement.js') ? resourceManagement : null)
     assert.ok(values, specifier)
     return new vm.SyntheticModule(Object.keys(values), function () { for (const [key, value] of Object.entries(values)) this.setExport(key, value) }, { context })
   })

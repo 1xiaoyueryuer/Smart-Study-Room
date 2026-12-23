@@ -7,6 +7,8 @@ import * as complaintForm from '../src/composables/complaintForm.js'
 import * as campusDateTime from '../src/composables/campusDateTime.js'
 import * as recordPage from '../src/composables/recordPage.js'
 import * as usePaginationModule from '../src/composables/usePagination.js'
+import * as complaintsWorkspace from '../src/composables/useComplaintsWorkspace.js'
+import * as waitlistLogic from '../src/composables/useWaitlist.js'
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 0))
 const fullSourceOf = async file => readFile(new URL(`../src/views/${file}`, import.meta.url), 'utf8')
@@ -25,7 +27,7 @@ async function loadScript(source, mocks) {
   const context = vm.createContext({ console })
   const module = new vm.SourceTextModule(source, { context })
   await module.link(specifier => {
-    const exports = specifier === 'vue' ? vue : mocks[specifier]
+    const exports = specifier === 'vue' ? vue : specifier.endsWith('/useComplaintsWorkspace.js') ? complaintsWorkspace : specifier.endsWith('/useWaitlist.js') ? waitlistLogic : mocks[specifier]
     assert.ok(exports, `Unmocked import: ${specifier}`)
     return new vm.SyntheticModule(Object.keys(exports), function () {
       for (const [name, value] of Object.entries(exports)) this.setExport(name, value)
@@ -80,6 +82,8 @@ async function complaintsPage(overrides = {}) {
     '../components/ComplaintForm.vue': { default: {} },
     '../components/ComplaintCampusCard.vue': { default: {} },
     '../components/ComplaintRecord.vue': { default: {} },
+    '../components/ComplaintListPanel.vue': { default: {} },
+    '../components/ComplaintDetailPanel.vue': { default: {} },
     '../components/ui/SButton.vue': { default: {} },
     '../components/ui/SBanner.vue': { default: {} },
     '../components/ui/SEmpty.vue': { default: {} },
@@ -226,12 +230,13 @@ test('closing a detail during an in-flight read discards the response and stops 
 })
 
 test('complaint templates keep the visible loading, empty and retry texts', async () => {
-  const { full: source } = await complaintsPage()
+  await complaintsPage()
+  const source = (await Promise.all(['ComplaintsView.vue', 'ComplaintListPanel.vue', 'ComplaintDetailPanel.vue'].map(file => readFile(new URL(`../src/${file.includes('View') ? 'views' : 'components'}/${file}`, import.meta.url), 'utf8')))).join(' ')
   assert.match(source, /role="status">正在加载求助记录…/)
   assert.match(source, /该分类暂无记录，可新建求助/)
   assert.match(source, /选择一条记录查看处理进度/)
-  assert.match(source, /@click="load">重新加载记录/)
-  assert.match(source, /@click="selectItem\(\{id:selectedId\}\)">重新加载详情/)
+  assert.match(source, /@click="\$emit\('reload'\)">重新加载记录/)
+  assert.match(source, /@click="\$emit\('retry'\)">重新加载详情/)
 })
 
 function waitlistRows() {

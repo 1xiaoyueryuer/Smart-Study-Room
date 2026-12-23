@@ -30,7 +30,7 @@ async function renderSummary(props) {
   const template = source.split('<template>')[1].split('</template>')[0]
   const { code } = compile(template, { mode: 'function' })
   const render = new Function('Vue', code)(vue)
-  const vnode = render(props)
+  const vnode = render({ booking: props })
   return { vnode, text: textOf(vnode).replace(/\s+/g, ' ').trim() }
 }
 

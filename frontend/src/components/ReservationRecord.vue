@@ -27,10 +27,7 @@ function rows(record) {
 </script>
 <template>
   <RecordSummaryCard
-    :title="`预约 #${record.id}`"
-    :status="reservationStatuses[record.status] || record.status"
-    :status-tone="statusTones[record.status] || 'muted'"
-    :rows="rows(record)"
+    :card="{ title: `预约 #${record.id}`, status: reservationStatuses[record.status] || record.status, statusTone: statusTones[record.status] || 'muted', rows: rows(record) }"
   >
     <template #extra>
       <div class="record-extra"><UsageRecordSummary :record="record.usage_record" /></div>

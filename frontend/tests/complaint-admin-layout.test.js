@@ -49,14 +49,18 @@ test('complaint management keeps repair progress and final result visible as sep
 })
 
 test('complaint management exposes accessible sorting on every data column and keeps the details action separate', async () => {
-  const source = await readFile(new URL('../src/components/admin/ComplaintManagement.vue', import.meta.url), 'utf8')
+  const management = await readFile(new URL('../src/components/admin/ComplaintManagement.vue', import.meta.url), 'utf8')
+  const list = await readFile(new URL('../src/components/admin/ComplaintAdminList.vue', import.meta.url), 'utf8')
+  const logic = await readFile(new URL('../src/composables/useComplaintManagement.js', import.meta.url), 'utf8')
   for (const key of ['ticket_no', 'type', 'priority', 'status', 'submitted_at', 'reporter', 'service_target']) {
-    assert.match(source, new RegExp(`key:'${key}'`), `${key} must have an explicit sort key`)
+    assert.match(logic, new RegExp(`key:'${key}'`), `${key} must have an explicit sort key`)
   }
-  assert.match(source, /:aria-sort="sort\.key===column\.key/)
-  assert.match(source, /:aria-label="sortButtonLabel\(column\)"/)
-  assert.match(source, /@click="changeSort\(column\.key\)"/)
-  assert.match(source, /<th>详情<\/th>/, 'details stays an action column without a sort key')
-  assert.match(source, /key:'priority',label:'优先级'/, 'repair priority is available as its own visible column')
-  assert.match(source, /item\.initial_priority\?item\.initial_priority\+'级':'—'/)
+  assert.match(list, /:aria-sort="sorting\.sort\.key===column\.key/)
+  assert.match(list, /:aria-label="sorting\.buttonLabel\(column\)"/)
+  assert.match(list, /@click="\$emit\('sort', column\.key\)"/)
+  assert.match(list, /<th>详情<\/th>/, 'details stays an action column without a sort key')
+  assert.match(logic, /key:'priority',label:'优先级'/, 'repair priority is available as its own visible column')
+  assert.match(list, /item\.initial_priority\?item\.initial_priority\+'级':'—'/)
+  assert.match(management, /:sorting="\{ columns: sortableColumns, sort, indicator: sortIndicator, buttonLabel: sortButtonLabel \}"/)
+  assert.match(management, /@sort="changeSort"/)
 })

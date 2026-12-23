@@ -11,9 +11,12 @@ import { compileTemplate,parse } from '@vue/compiler-sfc'
 import { ownerComplaintActions,complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses,userFacingComplaintDescription } from '../src/composables/complaintForm.js'
 import { formatCampusDateTime } from '../src/composables/campusDateTime.js'
 import * as complaintVisibility from '../src/composables/complaintVisibility.js'
+import * as complaintDetailLogic from '../src/composables/useComplaintDetail.js'
+import * as protectedAttachmentLogic from '../src/composables/useProtectedAttachment.js'
+import * as notificationsCenterLogic from '../src/composables/useNotificationsCenter.js'
 const tick=()=>new Promise(resolve=>setImmediate(resolve))
 const awaiting=()=>({id:88,version:3,type:'service',status:'awaiting_confirmation',allowed_actions:['confirm','object'],server_now:'2026-10-30T10:00:00.000001+08:00',campus_zone:'Asia/Shanghai',description:'工程模拟情况',context_snapshot:null,submitted_at:'2026-10-29T08:00+08:00',attachment_count:0,attachments:[],events:[],current_feedback:{id:5,result:'工程模拟公开结果',basis:'工程模拟公开依据',feedback_at:'2026-10-30T09:00+08:00',deadline:'2026-11-06T09:00+08:00',response_type:null,responded_at:null,actor_display_name:'模拟管理员'}})
-async function script(file,mocks,exports,extra={}){const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],context=vm.createContext(extra),module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context});await module.link(specifier=>{const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('useServiceTargetClock.js')?{useServiceTargetClock:()=>({progress:()=>null})}:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return module.namespace}
+async function script(file,mocks,exports,extra={}){const source=(await readFile(new URL(file,import.meta.url),'utf8')).split('<script setup>')[1].split('</script>')[0],context=vm.createContext(extra),module=new vm.SourceTextModule(source+`\nexport {${exports}}`,{context});await module.link(specifier=>{const values=recordTestImport(specifier,mocks[specifier])||(specifier.endsWith('/reviewManagement.js')?reviewManagement:null)||(specifier.endsWith('useServiceTargetClock.js')?{useServiceTargetClock:()=>({progress:()=>null})}:specifier.endsWith('/useComplaintDetail.js')?complaintDetailLogic:specifier.endsWith('/useProtectedAttachment.js')?protectedAttachmentLogic:specifier.endsWith('/useNotificationsCenter.js')?notificationsCenterLogic:specifier.endsWith('.vue')?{default:{}}:null);assert.ok(values,specifier);return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate();return module.namespace}
 async function owner(overrides={}){
   const calls=[],cleanup=[];let state=awaiting(),uuid=0,routeChanged
   const props={id:'88'}
@@ -34,9 +37,12 @@ test('campus photo loads only its thumbnail until opened and discards a closed p
   const photoId = '11111111-1111-4111-8111-111111111111'
   const thumbnail = new Blob(['thumbnail']), full = new Blob(['full'])
   const props = {
-    attachment: { id: photoId },
-    loadContent: async id => { thumbnails.push(id); return thumbnail },
-    loadPreview: (id, signal) => new Promise(resolve => fullImages.push({ id, signal, resolve }))
+    source: {
+      attachment: { id: photoId },
+      loadContent: async id => { thumbnails.push(id); return thumbnail },
+      loadPreview: (id, signal) => new Promise(resolve => fullImages.push({ id, signal, resolve }))
+    },
+    display: {}
   }
   const page = await script('../src/components/ProtectedAttachment.vue', {
     vue: { ref, watch: vue.watch, onBeforeUnmount: fn => cleanup.push(fn) },
@@ -167,7 +173,7 @@ test('actual record SSR keeps current feedback, historical feedback, objection a
   const source=await readFile(new URL('../src/components/ComplaintRecord.vue',import.meta.url),'utf8'),{descriptor}=parse(source),compiled=compileTemplate({source:descriptor.template.content,filename:'ComplaintRecord.vue',id:'s16record',ssr:true,ssrCssVars:[]}),context=vm.createContext({}),module=new vm.SourceTextModule(compiled.code,{context})
   await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate()
   const record={...awaiting(),status:'closed',closure_type:'auto_closed',closed_at:'2026-11-06T09:00:01+08:00',events:[{id:1,type:'feedback',result:'第一次反馈',basis:'第一次公开依据',feedback_deadline:'2026-11-05T09:00+08:00',created_at:'2026-10-29T09:00+08:00'},{id:2,type:'objected',description:'第一次异议',created_at:'2026-10-30T08:00+08:00'},{id:3,type:'auto_closed',source:'system',actor_display_name:null,occurred_at:'2026-11-06T09:00+08:00',created_at:'2026-11-06T09:00:01+08:00'}]}
-  const app=createSSRApp({props:['record'],setup:()=>({complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses,descriptionText:computed(()=>userFacingComplaintDescription(record)),formatCampusDateTime,eventLabel:event=>({submitted:'本人提交',accepted:'已受理并说明初步安排',verification:'核实',feedback:'正式反馈',auto_closed:'系统结案'}[event.type]||event.type)}),ssrRender:module.namespace.ssrRender},{record});app.component('ProtectedAttachment',{render:()=>null});const html=await ssr.renderToString(app)
+  const app=createSSRApp({props:['record','view'],setup:()=>({view:{},complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,impactScopeText,complaintStatuses,verificationOutcomes,reservationStatuses,descriptionText:computed(()=>userFacingComplaintDescription(record)),formatCampusDateTime,eventLabel:event=>({submitted:'本人提交',accepted:'已受理并说明初步安排',verification:'核实',feedback:'正式反馈',auto_closed:'系统结案'}[event.type]||event.type)}),ssrRender:module.namespace.ssrRender},{record,view:{}});app.component('ProtectedAttachment',{render:()=>null});const html=await ssr.renderToString(app)
   assert.match(html,/工程模拟公开结果/);assert.match(html,/第一次反馈/);assert.match(html,/第一次异议/);assert.match(html,/反馈期限届满且未收到回应，系统自动结案/);assert.match(html,/系统自动结案|系统结案/);assert.doesNotMatch(html,/本人确认反馈并结案|记录人：null/)
 })
 test('feedback notification types use server filters and typed complaint links',async()=>{
@@ -207,7 +213,7 @@ test('owner complaint visibility edit puts save/cancel in the heading row and sh
   const save = detail.indexOf('@click="saveVisibility()"')
   const cancel = detail.indexOf('@click="cancelVisibility"')
   assert.ok(heading > 0 && actions > heading && save > actions && cancel > save)
-  assert.match(detail, /<ComplaintVisibilityFields[^>]*hide-legend/)
+  assert.match(detail, /<ComplaintVisibilityFields[^>]*:options="\{[^}]*hideLegend: true/)
   assert.doesNotMatch(detail, /class="row-actions"[\s\S]{0,500}预览并保存/)
-  assert.match(fields, /<legend v-if="!hideLegend">可见范围<\/legend>/)
+  assert.match(fields, /<legend v-if="!options.hideLegend">可见范围<\/legend>/)
 })

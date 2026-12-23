@@ -63,10 +63,10 @@ test('3D read-only browsing shows all-day availability while preserving unavaila
 
 test('3D selector exposes preference ordering without obsolete time-segment controls', async () => {
   const source = await readFile(new URL('../src/components/seat3d/SeatExplorer.vue', import.meta.url), 'utf8')
-  const scene = await readFile(new URL('../src/components/seat3d/SeatScene.vue', import.meta.url), 'utf8')
-  assert.match(source, /rankSeatsByPreference\(props\.seats, props\.preferences\)/)
-  assert.match(source, /matchesSeatPreferences\(s, preferences\)/)
-  assert.match(source, /:preferences="preferences"/)
+  const scene = (await Promise.all(['../src/components/seat3d/SeatScene.vue','../src/composables/useSeatScene3D.js'].map(file => readFile(new URL(file, import.meta.url), 'utf8')))).join(' ')
+  assert.match(source, /rankSeatsByPreference\(props\.roomData\.seats, props\.roomData\.preferences\)/)
+  assert.match(source, /matchesSeatPreferences\(s, roomData\.preferences\)/)
+  assert.match(source, /:preferences="roomData\.preferences"/)
   assert.match(scene, /model\.updateSelection\(props\.selectedId, props\.preferences, props\.browsingOnly\)/)
   assert.match(scene, /props\.selectionEnabled && seat\?\.status === 'available'/)
   assert.match(scene, /props\.selectionEnabled && !props\.blocked/)
@@ -83,7 +83,7 @@ test('location options keep the missing label last while sorting real values in 
 })
 
 test('booking start time and learning duration share one input and picker style', async () => {
-  const source = await readFile(new URL('../src/views/BookingView.vue', import.meta.url), 'utf8')
+  const source = await readFile(new URL('../src/components/BookingFilterPanel.vue', import.meta.url), 'utf8')
   const startIndex = source.indexOf('ref="timePicker" class="time-picker"')
   const durationIndex = source.indexOf('ref="durationPicker" class="time-picker"')
   const preferencesIndex = source.indexOf('class="pref-chips"')
@@ -96,6 +96,6 @@ test('booking start time and learning duration share one input and picker style'
     assert.match(control, /class="time-picker__menu"/)
     assert.match(control, /class="time-picker__part"/)
   }
-  assert.match(source, /\.time-picker :deep\(\.s-input\)\{flex:1;min-width:0\}/)
+  assert.match(source, /\.time-picker\s+:deep\(\.s-input\)\s*\{\s*flex:\s*1;\s*min-width:\s*0;\s*\}/)
   assert.match(source, /\.time-picker__part select\s*\{/)
 })

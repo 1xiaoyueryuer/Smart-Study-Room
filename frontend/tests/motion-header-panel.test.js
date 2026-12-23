@@ -4,6 +4,7 @@ import vm from 'node:vm'
 import { readFile } from 'node:fs/promises'
 import { computed, nextTick, ref, watch } from 'vue'
 import { activeHeaderPanel } from '../src/composables/headerPanel.js'
+import * as headerPanelLogic from '../src/composables/useHeaderPanel.js'
 
 const flush = async () => { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)) }
 
@@ -195,7 +196,7 @@ async function loadHeaderPanel() {
       ? { ref, computed, watch, useId: () => `panel-${++headerIdSeq}`, onMounted: fn => mounted.push(fn), onUnmounted: fn => unmounted.push(fn) }
       : specifier === './AppIcon.vue'
         ? { default: {} }
-        : { activeHeaderPanel }
+        : specifier.endsWith('/useHeaderPanel.js') ? headerPanelLogic : { activeHeaderPanel }
     assert.ok(exports, `Unmocked import: ${specifier}`)
     return new vm.SyntheticModule(Object.keys(exports), function () {
       for (const [name, value] of Object.entries(exports)) this.setExport(name, value)

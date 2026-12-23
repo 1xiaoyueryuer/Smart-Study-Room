@@ -171,7 +171,7 @@ test('stats query never sends a key outside room_id and date', async () => {
 test('the complaint form still attaches operation_id because the backend requires it', async () => {
   const header = await recordHeader('Complaint')
   assert.match(header, /@JsonProperty\("operation_id"\) @NotBlank String operationId/)
-  const form = await readFile(new URL('../src/components/ComplaintForm.vue', import.meta.url), 'utf8')
+  const form = (await Promise.all(['../src/components/ComplaintForm.vue','../src/composables/useComplaintForm.js'].map(file=>readFile(new URL(file,import.meta.url),'utf8')))).join(' ')
   assert.match(form, /operation_id:\s*crypto\.randomUUID\(\)/, '前端提交前必须生成操作ID')
 })
 
