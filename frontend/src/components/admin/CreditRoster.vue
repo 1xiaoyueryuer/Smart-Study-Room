@@ -1,17 +1,31 @@
 <script setup>
-import { onBeforeUnmount, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted } from 'vue'
 import { getCreditRoster } from '../../api/creditRoster'
-import { formatCampusDateTime } from '../../composables/campusDateTime.js'
+import { campusDateTimeMillis, formatCampusDateTime } from '../../composables/campusDateTime.js'
 import { rosterCounts, rosterTabRows, validCreditRoster, violationTypeText } from '../../composables/creditRoster.js'
 import SButton from '../ui/SButton.vue'
 import SBanner from '../ui/SBanner.vue'
 import SEmpty from '../ui/SEmpty.vue'
 import SInput from '../ui/SInput.vue'
+import SortableTableHeader from './SortableTableHeader.vue'
 import { useCreditRoster } from '../../composables/useCreditRoster.js'
+import { useTableSort } from '../../composables/useTableSort.js'
 
 const {
   data,loading,error,activeTab,keyword,counts,tabs,rows,emptyDescription,roleLabel,load,dispose
 }=useCreditRoster({getCreditRoster,rosterCounts,rosterTabRows,validCreditRoster})
+const creditColumns = computed(() => [
+  { key: 'campus_id', label: '校园编号', value: entry => entry.user.campus_id || entry.user.username },
+  { key: 'real_name', label: '姓名', value: entry => entry.user.real_name || entry.user.username },
+  { key: 'role', label: '角色', value: entry => roleLabel(entry.user.role) },
+  { key: 'score', label: '当前信誉分' },
+  { key: 'violation_count', label: '有效违规' },
+  activeTab.value === 'restricted'
+    ? { key: 'deadline', label: '限制截止', value: entry => campusDateTimeMillis(entry.restriction?.ends_at) }
+    : { key: 'deadline', label: '分数恢复时间', value: entry => campusDateTimeMillis(entry.reset_at) },
+  { key: 'latest_violation', label: '最近有效违规', sortBy: '违规发生时间', value: entry => campusDateTimeMillis(entry.latest_violation?.occurred_at) }
+])
+const { sort, sortedItems: sortedRows, changeSort } = useTableSort(rows, creditColumns)
 onMounted(load)
 onBeforeUnmount(() => { dispose() })
 defineExpose({ load })
@@ -41,15 +55,12 @@ defineExpose({ load })
         <div class="table-scroll" tabindex="0" aria-label="信誉名单，可左右滑动">
           <table class="table">
             <thead>
-              <tr v-if="activeTab === 'restricted'">
-                <th>校园编号</th><th>姓名</th><th>角色</th><th>当前信誉分</th><th>有效违规</th><th>限制截止</th><th>最近有效违规</th>
-              </tr>
-              <tr v-else>
-                <th>校园编号</th><th>姓名</th><th>角色</th><th>当前信誉分</th><th>有效违规</th><th>分数恢复时间</th><th>最近有效违规</th>
+              <tr>
+                <SortableTableHeader v-for="column in creditColumns" :key="column.key" :column="column" :sort="sort" @sort="changeSort" />
               </tr>
             </thead>
             <tbody>
-              <tr v-for="entry in rows" :key="entry.user.id">
+              <tr v-for="entry in sortedRows" :key="entry.user.id">
                 <td class="cell-strong">{{ entry.user.campus_id || entry.user.username }}</td>
                 <td>{{ entry.user.real_name || entry.user.username }}</td>
                 <td>{{ roleLabel(entry.user.role) }}</td>

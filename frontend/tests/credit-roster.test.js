@@ -11,6 +11,8 @@ import {
   violationTypeText,
 } from '../src/composables/creditRoster.js'
 import * as creditRosterLogic from '../src/composables/useCreditRoster.js'
+import * as campusDateTime from '../src/composables/campusDateTime.js'
+import * as tableSort from '../src/composables/useTableSort.js'
 
 const sample = () => ({
   server_now: '2026-12-16T10:00:00+08:00',
@@ -41,15 +43,15 @@ async function component(api) {
     .split('<script setup>')[1].split('</script>')[0]
   const context = vm.createContext({ console })
   context.defineExpose = () => {}
-  const module = new vm.SourceTextModule(source + '\nexport {data,loading,error,activeTab,keyword,rows,tabs,load,emptyDescription,roleLabel}', { context })
+  const module = new vm.SourceTextModule(source + '\nexport {data,loading,error,activeTab,keyword,rows,tabs,load,emptyDescription,roleLabel,creditColumns,sortedRows,changeSort}', { context })
   await module.link(specifier => {
     const values = specifier === 'vue'
       ? { ref, computed, onMounted: fn => mounted.push(fn), onBeforeUnmount: fn => cleanup.push(fn) }
       : specifier.endsWith('/api/creditRoster') ? api
-        : specifier.endsWith('/campusDateTime.js') ? { formatCampusDateTime: value => value ?? '—' }
+        : specifier.endsWith('/campusDateTime.js') ? campusDateTime
           : specifier.endsWith('/creditRoster.js') ? { rosterCounts, rosterTabRows, validCreditRoster, violationTypeText }
             : specifier.endsWith('/useCreditRoster.js') ? creditRosterLogic
-              : { default: {} }
+              : specifier.endsWith('/useTableSort.js') ? tableSort : { default: {} }
     return new vm.SyntheticModule(Object.keys(values), function () {
       for (const [key, value] of Object.entries(values)) this.setExport(key, value)
     }, { context })
@@ -134,4 +136,20 @@ test('credit roster read failure keeps the last successful snapshot and malforme
   await fresh.mounted[0]()
   assert.equal(fresh.page.data.value, null)
   assert.match(fresh.page.error.value, /数据不完整/)
+})
+
+test('the credit roster deadline column uses restriction expiry or score recovery according to the tab', async () => {
+  const value = sample()
+  const original = value.restricted[0]
+  value.restricted.push({ ...original, user: { ...original.user, id: 23 }, restriction: { ...original.restriction, ends_at: '2026-12-30T12:15:00+08:00' } })
+  const warning = value.warning[0]
+  value.warning.push({ ...warning, user: { ...warning.user, id: 24 }, reset_at: '2026-12-30T10:00:00+08:00' })
+  const { page, mounted } = await component({ getCreditRoster: async () => ({ data: value }) })
+  await mounted[0]()
+  page.changeSort('deadline')
+  assert.equal(page.creditColumns.value.find(column => column.key === 'deadline').label, '限制截止')
+  assert.deepEqual(page.sortedRows.value.map(entry => entry.user.id), [23, 22])
+  page.activeTab.value = 'warning'
+  assert.equal(page.creditColumns.value.find(column => column.key === 'deadline').label, '分数恢复时间')
+  assert.deepEqual(page.sortedRows.value.map(entry => entry.user.id), [24, 21])
 })

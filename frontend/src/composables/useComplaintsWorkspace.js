@@ -5,11 +5,9 @@ import { createRecordPager, recordFields } from './recordPage.js'
 
 export function useComplaintsWorkspace({
   route,
-  formComponent,
   getComplaint,
   listMyComplaints,
-  listCampusComplaints,
-  useServiceTargetClock
+  listCampusComplaints
 }) {
   const pager = createRecordPager(listMyComplaints, { initial: { type: '' } })
   const campusPager = createRecordPager(listCampusComplaints, {
@@ -32,7 +30,6 @@ export function useComplaintsWorkspace({
   const detailError = ref('')
   let detailSequence = 0, alive = true
 
-  const targetClock = useServiceTargetClock({ records: items, blocked: computed(() => loading.value || !!formComponent.value?.targetReadBlocked), onDue: () => load() })
   const load = () => pager.refresh()
 
   const categories = [
@@ -172,7 +169,6 @@ export function useComplaintsWorkspace({
     toggleForm,
     showAudience,
     load,
-    targetClock,
     dispose
   }
 }

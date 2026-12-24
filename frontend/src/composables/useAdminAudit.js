@@ -1,7 +1,7 @@
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { createRecordPager } from './recordPage.js'
 import { offsetInstant } from './restrictionForm.js'
-import { formatCampusDateTime } from './campusDateTime.js'
+import { auditDetailPresentation } from './auditPresentation.js'
 
 export function useAdminAudit({ listAuditEvents, getAuditEvent }) {
   const actionNames = {
@@ -24,7 +24,7 @@ export function useAdminAudit({ listAuditEvents, getAuditEvent }) {
     'complaint.submit': '提交求助或投诉', 'complaint.accept': '受理工单', 'complaint.service_progress': '更新工单进度',
     'complaint.verify': '记录工单核实结果', 'complaint.feedback': '发送处理反馈', 'complaint.visibility_change': '修改工单可见范围',
     'complaint.withdraw': '撤回工单', 'complaint.confirm': '确认处理结果', 'complaint.object': '退回工单重新核查',
-    'complaint.target_overdue': '记录工单超时', 'complaint.auto_close': '工单自动结案',
+    'complaint.target_overdue': '工单超时', 'complaint.auto_close': '工单自动结案',
     'complaint_attachment.upload': '上传工单照片', 'appeal_attachment.upload': '上传申诉材料',
     'evidence_attachment.cleanup': '清理临时材料'
   }
@@ -53,6 +53,7 @@ export function useAdminAudit({ listAuditEvents, getAuditEvent }) {
   const pager = createRecordPager(async query => { const { data } = await listAuditEvents(queryForAudit(query)); if (!Array.isArray(data?.items) || !data.items.every(validMeta)) throw new Error('审计列表元数据不完整，请重试'); return { data } })
   const { items, loading, error, filters, snapshot, snapshotQuery } = pager
   const selected = ref(null), detail = ref(null), detailLoading = ref(false), detailError = ref('')
+  const presentation = computed(() => auditDetailPresentation(detail.value))
   let alive = true, sequence = 0
 
   async function open(id, refresh = false) {
@@ -69,20 +70,12 @@ export function useAdminAudit({ listAuditEvents, getAuditEvent }) {
   }
 
   function closeDetail() { selected.value = null; detail.value = null; detailError.value = ''; sequence++ }
-  function pretty(value) {
-    return JSON.stringify(value, (key, entry) => {
-      if (!/(?:_at|_deadline|_until|_now)$/.test(key) || typeof entry !== 'string' ||
-          !/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(entry)) return entry
-      const time = formatCampusDateTime(entry)
-      return time === '—' ? entry : time
-    }, 2)
-  }
   function mount() { void pager.refresh() }
   function dispose() { alive = false; sequence++; pager.dispose() }
 
   return {
     actionNames, objectNames, fields, actionText, objectText, actorText, validRedaction, validMeta, queryForAudit,
     pager, items, loading, error, filters, snapshot, snapshotQuery,
-    selected, detail, detailLoading, detailError, open, closeDetail, pretty, mount, dispose
+    selected, detail, detailLoading, detailError, open, closeDetail, presentation, mount, dispose
   }
 }

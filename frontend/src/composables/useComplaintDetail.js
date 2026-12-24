@@ -11,7 +11,6 @@ export function useComplaintDetail({
   respondComplaintFeedback,
   updateComplaintVisibility,
   confirmDialog,
-  useServiceTargetClock,
   crypto
 }) {
 
@@ -26,7 +25,6 @@ export function useComplaintDetail({
   const actionResults={withdraw:'投诉已撤回。',confirm:'已确认历史反馈并结案。',object:'异议已提交，将重新处理。',respond:'你的处理结果反馈已保存。'}
   const actionApis={withdraw:withdrawComplaint,confirm:confirmComplaintFeedback,object:objectComplaintFeedback,respond:respondComplaintFeedback}
   let sequence=0,scope=0,alive=true,promptedFeedbackKey=''
-  const targetClock=useServiceTargetClock({records:computed(()=>record.value?[record.value]:[]),blocked:computed(()=>busy.value||loading.value),onDue:()=>load({preserve:true})})
   async function load({afterWrite=false,allowDuringWrite=false,preserve=false}={}){if((submitting.value||unknown.value)&&!afterWrite&&!allowDuringWrite)return false;const ticket=++sequence,id=props.id;loading.value=true;error.value='';if(!afterWrite&&!preserve)record.value=null
     try{const response=await getComplaint(id);if(alive&&ticket===sequence){if(String(response.data?.id)!==String(id)||!Array.isArray(response.data?.attachments)||!Array.isArray(response.data?.events))throw new Error('详情返回不完整');record.value=response.data;const feedbackKey=`${id}:${record.value.current_feedback?.id||''}`;if(record.value.status==='processed'&&record.value.allowed_actions?.includes('respond')&&feedbackKey!==promptedFeedbackKey){promptedFeedbackKey=feedbackKey;responseOutcome.value='';responseRating.value=null;responseDialogOpen.value=true}if(afterWrite){if(['object','respond'].includes(pending.value?.action))description.value='';pending.value=null;readPending.value=false}return true}}
     catch(failure){if(alive&&ticket===sequence)error.value=afterWrite?'暂时无法加载处理进度。':failure.message;return false}
@@ -181,7 +179,7 @@ export function useComplaintDetail({
   return {
     record, loading, error, description, submitting, unknown, readPending, pending, actionError, writeNotice,
     visibilityDraft, visibilityPreview, visibilityError, responseDialogOpen, responseOutcome, responseRating,
-    actions, busy, currentVisibility, publicationCategory, publicationRoom, actionLabels, targetClock,
+    actions, busy, currentVisibility, publicationCategory, publicationRoom, actionLabels,
     load, act, openResponseDialog, closeResponseDialog, retryUnknown, refresh, editVisibility, cancelVisibility, saveVisibility, confirmVisibility,
     onIdChange, dispose
   }

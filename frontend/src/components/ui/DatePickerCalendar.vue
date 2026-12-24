@@ -6,7 +6,7 @@ defineProps({
   nextMonthBlocked: Boolean,
   cells: { type: Array, default: () => [] },
   todayIso: { type: String, default: '' },
-  dialogTitle: { type: String, default: '' }
+  clearable: Boolean
 })
 defineEmits(['prev-month', 'next-month', 'pick', 'pick-today', 'clear'])
 </script>
@@ -50,7 +50,7 @@ defineEmits(['prev-month', 'next-month', 'pick', 'pick-today', 'clear'])
   <div class="s-date__foot">
     <span class="s-date__today-hint">今天 {{ todayIso }}</span>
     <div class="s-date__foot-actions">
-      <button v-if="dialogTitle" type="button" class="s-date__today-btn" @click="$emit('clear')">清空</button>
+      <button v-if="clearable" type="button" class="s-date__today-btn" @click="$emit('clear')">清空</button>
       <button type="button" class="s-date__today-btn" @click="$emit('pick-today')">跳到今天</button>
     </div>
   </div>

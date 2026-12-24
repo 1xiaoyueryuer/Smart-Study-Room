@@ -7,6 +7,7 @@ import { operationReason } from '../src/components/admin/userForm.js'
 import { seatState } from '../src/components/seat3d/seatPresentation.js'
 import * as campusDateTime from '../src/composables/campusDateTime.js'
 import * as openingManagement from '../src/composables/useOpeningManagement.js'
+import * as tableSort from '../src/composables/useTableSort.js'
 
 async function schedule(overrides = {}) {
   const calls = []
@@ -22,8 +23,8 @@ async function schedule(overrides = {}) {
   }
   const context = vm.createContext({ defineProps: () => ({ roomId: 1 }), defineEmits: () => () => {} })
   const source = (await readFile(new URL('../src/components/admin/OpeningManagement.vue', import.meta.url), 'utf8')).split('<script setup>')[1].split('</script>')[0]
-  const module = new vm.SourceTextModule(source + '\nexport { loadAll, mode, weekday, date, windows, scheduleReason, saveSchedule, formError, error, version, editBlock, blockId, blockForm, saveBlock, blocks, openCancellation, cancellation, cancelReason, cancelBlock, changeConfirm, success }', { context })
-  const mocks = { vue: { ref, computed, onMounted() {}, onBeforeUnmount() {} }, '../../api/admin': api, './userForm.js': { operationReason }, '../../composables/campusDateTime.js': campusDateTime }
+  const module = new vm.SourceTextModule(source + '\nexport { loadAll, mode, weekday, date, windows, scheduleReason, saveSchedule, formError, error, version, editBlock, blockId, blockForm, saveBlock, blocks, openCancellation, cancellation, cancelReason, cancelBlock, changeConfirm, success, sortBlocks, sortedBlocks }', { context })
+  const mocks = { vue: { ref, computed, onMounted() {}, onBeforeUnmount() {} }, '../../api/admin': api, './userForm.js': { operationReason }, '../../composables/campusDateTime.js': campusDateTime, '../../composables/useTableSort.js': tableSort }
   await module.link(specifier => {
     const values = mocks[specifier] || (specifier.endsWith('/useOpeningManagement.js') ? openingManagement : specifier.endsWith('.vue') ? { default: {} } : null)
     assert.ok(values, specifier)
@@ -35,6 +36,20 @@ async function schedule(overrides = {}) {
   await page.loadAll()
   return { ...page, calls }
 }
+test('temporary unavailability sorts by the interval start and keeps equal starts stable', async () => {
+  const items = [
+    { id: 1, start_at: '2026-12-02T08:00:00Z', end_at: '2026-12-02T09:00:00Z' },
+    { id: 2, start_at: '2026-12-02T13:00:00', end_at: '2026-12-03T09:00:00' },
+    { id: 3, start_at: '2026-12-02T16:00:00', end_at: '2026-12-03T10:00:00' },
+    { id: 4, start_at: null }
+  ]
+  const page = await schedule({ listUnavailability: async () => ({ data: { room_version: 7, items } }) })
+  page.sortBlocks('start_at')
+  assert.deepEqual(page.sortedBlocks.value.map(block => block.id), [2, 1, 3, 4])
+  page.sortBlocks('start_at')
+  assert.deepEqual(page.sortedBlocks.value.map(block => block.id), [1, 3, 2, 4])
+  assert.deepEqual(page.blocks.value.map(block => block.id), [1, 2, 3, 4])
+})
 test('date exception with empty windows explicitly closes day; deleting it uses version and reason', async () => {
   const page = await schedule()
   page.mode.value = 'date'; page.date.value = '2026-11-01'; page.windows.value = []

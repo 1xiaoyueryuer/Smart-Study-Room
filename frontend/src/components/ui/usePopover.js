@@ -4,7 +4,7 @@ import { nextTick, onScopeDispose, ref, watch } from 'vue'
  * 弹层定位：Teleport 到 body 的 fixed 定位 popover
  * 跟随触发元素位置，滚动/缩放时重新计算，向下空间不足时自动翻转到上方。
  */
-export function usePopover(triggerRef, popupRef) {
+export function usePopover(triggerRef, popupRef, minimumWidth = 180) {
   const open = ref(false)
   const popupStyle = ref({})
 
@@ -17,7 +17,7 @@ export function usePopover(triggerRef, popupRef) {
     const dialogLayer = dialog ? Number.parseInt(window.getComputedStyle(dialog).zIndex, 10) : null
     const spaceBelow = window.innerHeight - rect.bottom
     const above = spaceBelow < 300 && rect.top > spaceBelow
-    const left = Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, 180) - 8))
+    const left = Math.max(8, Math.min(rect.left, window.innerWidth - Math.max(rect.width, minimumWidth) - 8))
     popupStyle.value = {
       position: 'fixed',
       ...(dialog ? { zIndex: Number.isFinite(dialogLayer) ? dialogLayer + 1 : 'calc(var(--z-dialog) + 1)' } : {}),

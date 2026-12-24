@@ -17,7 +17,7 @@ defineEmits(['reload', 'reset'])
   </SBanner>
   <p v-if="result.reading" role="status">正在加载详情…</p>
   <SBanner v-if="result.readError" type="error" :title="result.readError"><SButton :loading="result.reading" @click="$emit('reload')">重新加载详情</SButton></SBanner>
-  <ComplaintRecord :record="result.record || result.receipt" :view="{ compact: true }" />
+  <ComplaintRecord :record="result.record || result.receipt" />
   <div class="actions">
     <RouterLink :to="`/complaints/${result.receipt.id}`">查看处理进度</RouterLink>
     <SButton :disabled="result.reading" @click="$emit('reset')">新建求助</SButton>

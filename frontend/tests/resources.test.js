@@ -42,7 +42,7 @@ async function resources(overrides = {}) {
     './userForm.js': { operationReason },
     '../../composables/usePagination': { usePagination },
     '../ui/feedback': { message: { success() {} } }
-  }, 'loadRooms, openCreate, openEdit, saveRoom, roomForm, roomDialog, formError, openSeats, editSeat, saveSeat, seatForm, seatDialog, seatRoom, removeResource, deleteForm, saveDelete, deleteDialog, changeConfirm, writeNotice, openBatchCodes, saveBatchCodes, batchCodeReason, batchCodeDialog, batchCodeError', { defineEmits: () => (_, value) => effects.summaries.push(value) })
+  }, 'loadRooms, openCreate, openEdit, saveRoom, roomForm, roomDialog, formError, openSeats, editSeat, saveSeat, seatForm, seatDialog, seatRoom, removeResource, deleteForm, saveDelete, deleteDialog, changeConfirm, writeNotice, openBatchCodes, saveBatchCodes, batchCodeReason, batchCodeDialog, batchCodeError, roomPage, roomPageItems, sortRooms, sortSeats, sortedSeats', { defineEmits: () => (_, value) => effects.summaries.push(value) })
   page.changeConfirm.value = {run:overrides.confirmChange || (async proposal=>{effects.calls.push(['change',proposal]);return{operation_id:'test-operation',cancelled_count:0}})}
   return { ...page, effects }
 }
@@ -51,6 +51,22 @@ test('resource summary uses actual seat counts and capacity rather than layout m
   await page.loadRooms()
   assert.equal(page.effects.summaries[0].seats, 2)
   assert.equal(page.effects.summaries[0].capacity, 1)
+})
+test('room capacity sorts before pagination and seat numbers sort in natural order', async () => {
+  const rooms = Array.from({ length: 13 }, (_, index) => ({ ...room(), id: index + 1, bookable_capacity: 13 - index }))
+  const seats = ['A10', 'A2', 'A1'].map((seat_no, index) => ({ ...seat(), id: index + 1, seat_no }))
+  const page = await resources({
+    getRooms: async () => ({ data: rooms }),
+    listRoomSeats: async () => ({ data: { room: rooms[0], seats } })
+  })
+  await page.loadRooms()
+  page.roomPage.value = 2
+  page.sortRooms('bookable_capacity')
+  assert.equal(page.roomPage.value, 1)
+  assert.deepEqual(page.roomPageItems.value.map(room => room.id), [13, 12, 11, 10, 9, 8, 7, 6, 5, 4])
+  await page.openSeats(rooms[0])
+  page.sortSeats('seat_no')
+  assert.deepEqual(page.sortedSeats.value.map(seat => seat.seat_no), ['A1', 'A2', 'A10'])
 })
 test('room editing sends expected version, string B1 floor and explicit public reason', async () => {
   const page = await resources()

@@ -12,13 +12,14 @@ import SDialog from '../ui/SDialog.vue'
 import STag from '../ui/STag.vue'
 import SEmpty from '../ui/SEmpty.vue'
 import SBanner from '../ui/SBanner.vue'
+import SortableTableHeader from './SortableTableHeader.vue'
 import { usePagination } from '../../composables/usePagination'
 import { useUserManagement } from '../../composables/useUserManagement.js'
 
 const emit = defineEmits(['summary'])
 const auth = useAuthStore()
 const {
-  users, userSearch, matchingUsers, userPage, userPages, userPageItems,
+  users, userSearch, matchingUsers, userPage, userPages, userPageItems, userColumns, userSort, sortUsers,
   loading, error, dialog, editing, saving, statusBusy, formError, form, self, roles, statuses,
   loadUsers, openCreate, openEdit, saveUser, toggleStatus
 } = useUserManagement({
@@ -39,7 +40,12 @@ defineExpose({ loadUsers, openCreate })
     <p v-if="loading" role="status" class="muted">正在加载校园账号…</p>
     <SBanner v-if="error" type="error" :title="error"><SButton size="sm" :disabled="loading" @click="loadUsers">重试</SButton></SBanner>
     <div v-if="!loading && !error" class="table-wrap"><div class="table-scroll" tabindex="0" aria-label="校园用户列表，可左右滑动"><table class="table account-table">
-      <thead><tr><th>校园账号</th><th>姓名</th><th>角色</th><th>联系方式</th><th>状态</th><th>操作</th></tr></thead>
+      <thead>
+        <tr>
+          <SortableTableHeader v-for="column in userColumns" :key="column.key" :column="column" :sort="userSort" @sort="sortUsers" />
+          <th scope="col">操作</th>
+        </tr>
+      </thead>
       <tbody><tr v-for="user in userPageItems" :key="user.id">
         <td><b>{{ user.campus_id || user.username || '未登记' }}</b></td><td>{{ user.real_name }}</td>
         <td><STag :type="user.role === 'admin' ? 'danger' : 'primary'">{{ ROLE_LABELS[user.role] || '未知角色' }}</STag></td>

@@ -9,8 +9,10 @@ import { useDatePickerPopup } from '../../composables/useDatePickerPopup.js'
 const props = defineProps({
   modelValue: { type: String, default: '' },
   placeholder: { type: String, default: '选择日期' },
+  accessibleLabel: { type: String, default: '' },
   disabledDate: { type: Function, default: null },
   disabled: Boolean,
+  clearable: Boolean,
   dialogTitle: { type: String, default: '' }
 })
 
@@ -19,22 +21,22 @@ const emit = defineEmits(['update:modelValue', 'change'])
 const triggerRef = ref(null)
 const popupRef = ref(null)
 const {
-  open,popupStyle,hide,dialogOpen,calendarOpen,calendarContainer,
-  WEEKDAYS,parseISO,toISO,todayDate,viewDate,viewLabel,
+  popupStyle,calendarOpen,calendarContainer,
+  WEEKDAYS,toISO,todayDate,viewLabel,
   previousMonthBlocked,nextMonthBlocked,cells,
   moveMonth,select,pick,pickToday,openCalendar,onTriggerKeydown
 }=useDatePickerPopup({props,emit,triggerRef,popupRef,usePopover,useDatePickerCalendar})
 </script>
 
 <template>
-  <div class="s-date" :class="{ 's-date--dialog': dialogTitle }" @keydown="onTriggerKeydown">
+  <div class="s-date" @keydown="onTriggerKeydown">
     <button
       ref="triggerRef"
       type="button"
       class="s-date__trigger"
       :class="{ 'is-open': calendarOpen, 'has-value': modelValue }"
       :aria-expanded="calendarOpen"
-      :aria-label="dialogTitle ? `选择${dialogTitle}` : undefined"
+      :aria-label="accessibleLabel || undefined"
       :aria-haspopup="dialogTitle ? 'dialog' : undefined"
       :disabled="disabled"
       @keydown.enter.stop
@@ -46,15 +48,15 @@ const {
           <path d="M8 3v4M16 3v4M3.5 10.5h17" />
         </svg>
       </span>
-      <span v-if="!dialogTitle" class="s-date__label">{{ modelValue || placeholder }}</span>
-      <span v-if="!dialogTitle" class="s-date__chevron" :class="{ 'is-open': open }" aria-hidden="true">
+      <span class="s-date__label">{{ modelValue || placeholder }}</span>
+      <span class="s-date__chevron" :class="{ 'is-open': calendarOpen }" aria-hidden="true">
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></svg>
       </span>
     </button>
 
     <Teleport to="body" :disabled="Boolean(dialogTitle)">
       <component :is="dialogTitle ? SDialog : Transition" v-bind="calendarContainer">
-        <div v-if="calendarOpen" ref="popupRef" :class="{ 's-date__popup': !dialogTitle }" :style="dialogTitle ? undefined : popupStyle">
+        <div v-if="calendarOpen" ref="popupRef" :class="{ 's-date__popup': !dialogTitle }" :style="dialogTitle ? undefined : popupStyle" @keydown="onTriggerKeydown">
           <DatePickerCalendar
             :weekdays="WEEKDAYS"
             :view-label="viewLabel"
@@ -62,7 +64,7 @@ const {
             :next-month-blocked="nextMonthBlocked"
             :cells="cells"
             :today-iso="toISO(todayDate())"
-            :dialog-title="dialogTitle"
+            :clearable="clearable && !!modelValue"
             @prev-month="moveMonth(-1)"
             @next-month="moveMonth(1)"
             @pick="pick"
@@ -79,19 +81,6 @@ const {
 .s-date {
   width: 100%;
   min-width: 0;
-}
-
-.s-date--dialog {
-  width: auto;
-  flex: none;
-}
-
-.s-date--dialog .s-date__trigger {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  padding: 0;
 }
 
 .s-date__trigger {
@@ -155,6 +144,7 @@ const {
 .s-date__popup {
   z-index: var(--z-popover);
   width: 272px;
+  max-width: calc(100vw - 16px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);

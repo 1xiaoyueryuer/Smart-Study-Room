@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue'
+import { useTableSort } from './useTableSort.js'
 
 export function useUserManagement({
   emit, auth, ROLE_LABELS, createUser, updateUser, listUsers, setUserStatus,
@@ -12,7 +13,16 @@ export function useUserManagement({
     return users.value.filter(user => [user.real_name, user.campus_id, user.username]
       .some(value => String(value ?? '').toLowerCase().includes(term)))
   })
-  const { page: userPage, pages: userPages, pageItems: userPageItems } = usePagination(matchingUsers, userSearch, 10)
+  const userColumns = [
+    { key: 'campus_id', label: '校园账号', value: user => user.campus_id || user.username },
+    { key: 'real_name', label: '姓名' },
+    { key: 'role', label: '角色', value: user => ROLE_LABELS[user.role] },
+    { key: 'contacts', label: '联系方式', sortBy: '电话，未填写电话时按邮箱', value: user => user.phone || user.email },
+    { key: 'status', label: '状态' }
+  ]
+  const { sort: userSort, sortedItems: sortedUsers, changeSort: sortUsers } = useTableSort(matchingUsers, userColumns)
+  const userQuery = computed(() => [userSearch.value, userSort.value])
+  const { page: userPage, pages: userPages, pageItems: userPageItems } = usePagination(sortedUsers, userQuery, 10)
   let loadSequence = 0
   const loading = ref(false)
   const error = ref('')
@@ -104,7 +114,7 @@ export function useUserManagement({
   }
 
   return {
-    users, userSearch, matchingUsers, userPage, userPages, userPageItems,
+    users, userSearch, matchingUsers, userPage, userPages, userPageItems, userColumns, userSort, sortUsers,
     loading, error, dialog, editing, saving, statusBusy, formError, form, self, roles, statuses,
     loadUsers, openCreate, openEdit, saveUser, toggleStatus
   }

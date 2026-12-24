@@ -1,16 +1,14 @@
 <script setup>
 import { computed } from 'vue'
-import ServiceTargetSummary from './ServiceTargetSummary.vue'
 import ProtectedAttachment from './ProtectedAttachment.vue'
-import { complaintDisplayType, complaintNumber, impactScopeText, serviceTopics, complaintStatuses, verificationOutcomes, reservationStatuses, parseDescriptionField } from '../composables/complaintForm.js'
+import { complaintDisplayType, complaintNumber, impactScopeText, serviceTopics, complaintStatuses, verificationOutcomes, reservationStatuses, userFacingComplaintDescription } from '../composables/complaintForm.js'
 import { formatCampusDateTime } from '../composables/campusDateTime.js'
 
 const props = defineProps({
   record: { type: Object, required: true },
   view: { type: Object, default: () => ({}) }
 })
-// 单行「问题：回答」的说明按字段行展示；多行说明保持正文段落
-const descriptionField = computed(() => parseDescriptionField(props.record?.description))
+const descriptionText = computed(() => userFacingComplaintDescription(props.record))
 
 const eventLabels = {
   submitted: '已提交', accepted: '已受理', verification: '核实进度', feedback: '正式回复',
@@ -45,9 +43,8 @@ function eventLabel(event) {
       <div class="record-meta ruled rule-bottom">
         <div><span>提交时间</span><b>{{ formatCampusDateTime(record.submitted_at) }}</b></div>
         <div v-if="record.handler"><span>首受理人</span><b>{{ record.handler.display_name }}<small v-if="record.accepted_at"> · {{ formatCampusDateTime(record.accepted_at) }}</small></b></div>
-        <div v-if="descriptionField"><span>{{ descriptionField.label }}</span><b>{{ descriptionField.value }}</b></div>
       </div>
-      <p v-if="!descriptionField" class="description">{{ record.description }}</p>
+      <p v-if="descriptionText" class="description">{{ descriptionText }}</p>
       <p v-if="record.initial_arrangement" class="public-plan"><b>初步安排</b>{{ record.initial_arrangement }}</p>
       <p v-if="record.status === 'closed'" class="closure-note">
         {{ record.closure_type === 'auto_closed' ? '反馈期限届满且未收到回应，系统自动结案' : record.closure_type === 'confirmed' ? '已确认处理结果并结案' : '已结案' }}
@@ -55,18 +52,13 @@ function eventLabel(event) {
       </p>
     </section>
 
-    <ServiceTargetSummary :record="record" :progress="view.targetProgress" :compact="view.compact" />
-
     <section v-if="record.service_kind === 'facility_repair'" class="record-section">
       <h4>报修信息</h4>
       <div class="record-meta">
         <div><span>故障类型</span><b>{{ record.fault_type || '未填写' }}</b></div>
         <div><span>影响范围</span><b>{{ impactScopeText(record.impact_scope) }}</b></div>
         <div><span>安全风险</span><b>{{ record.safety_risk ? '存在' : '无' }}<template v-if="record.unsafe_area"> · 区域暂不可安全使用</template></b></div>
-        <div><span>当前优先级</span><b>{{ record.initial_priority ? `${record.initial_priority}级` : '待定级' }}<template v-if="record.initial_priority">（系统自动）</template></b></div>
       </div>
-      <p v-if="record.triaged_reason" class="muted">核定说明：{{ record.triaged_reason }}</p>
-      <p class="muted">等级用于处理排序，不代表维修期限或完成承诺。</p>
     </section>
     <section v-else-if="record.service_kind === 'other_service'" class="record-section">
       <div class="record-meta rule-top">
@@ -117,7 +109,6 @@ function eventLabel(event) {
           <p v-if="event.outcome">{{ verificationOutcomes[event.outcome] || event.outcome }}</p>
           <p v-if="event.public_note">{{ event.public_note }}</p>
           <p v-if="event.service_progress_stage">维修渠道：{{ event.maintenance_channel }}<span v-if="event.handoff_at"> · 交接 {{ formatCampusDateTime(event.handoff_at) }}</span></p>
-          <p v-if="event.triage_priority">核定优先级：{{ event.triage_priority }}级<span v-if="event.triage_reason"> · {{ event.triage_reason }}</span></p>
           <p v-if="event.result"><b>处理结果：</b>{{ event.result }}</p>
           <p v-if="event.basis"><b>回复说明：</b>{{ event.basis }}</p>
           <p v-if="event.feedback_deadline">反馈截止：{{ formatCampusDateTime(event.feedback_deadline) }}</p>

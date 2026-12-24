@@ -10,7 +10,7 @@ const props = defineProps({
   display: {type:Object,default:()=>({})}
 })
 const {
-  url,error,previewOpen,previewUrl,previewLoading,previewError,
+  url,loading,error,previewOpen,previewUrl,previewLoading,previewError,
   releasePreview,loadFullImage,load,download,dispose
 }=useProtectedAttachment({
   props,getComplaintAttachment,

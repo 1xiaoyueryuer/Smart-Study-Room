@@ -7,7 +7,7 @@ import { ref, computed, createSSRApp } from 'vue'
 import * as vue from 'vue'
 import * as ssr from 'vue/server-renderer'
 import { compileTemplate, parse } from '@vue/compiler-sfc'
-import { complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,positiveId,verificationPayload,feedbackPayload,serviceProgressPayload,impactScopeText } from '../src/composables/complaintForm.js'
+import { complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,positiveId,verificationPayload,feedbackPayload,serviceProgressPayload,impactScopeText,userFacingComplaintDescription } from '../src/composables/complaintForm.js'
 import * as complaintManagementLogic from '../src/composables/useComplaintManagement.js'
 import * as remindersPanelLogic from '../src/composables/useRemindersPanel.js'
 import * as adminWorkspace from '../src/composables/useAdminWorkspace.js'
@@ -18,7 +18,7 @@ async function script(file,mocks,exports,extra={}){const source=(await readFile(
 async function management(overrides={}){
   const calls=[],cleanup=[];let state=base(),uuid=0
   const api={listAdminComplaints:async query=>{calls.push(['list',query]);return{data:{items:[state],total:1,page:query.page,page_size:query.page_size,server_now:'2026-10-30T09:00+08:00'}}},getAdminComplaint:async id=>{calls.push(['detail',id]);return{data:structuredClone(state)}},acceptComplaint:async(id,body)=>{calls.push(['accept',id,body]);state={...state,status:'processing',version:2,handler:{id:1,display_name:'模拟首受理人'},accepted_at:'2026-10-30T09:00+08:00',initial_arrangement:body.initial_arrangement||null,admin_events:[...state.admin_events,{id:10,type:'accepted',initial_arrangement:body.initial_arrangement||null,public_note:'工程模拟已受理'}]};return{data:{operation_id:body.operation_id,event_id:10,replayed:false,complaint:structuredClone(state)}}},recordComplaintVerification:async(id,body)=>{calls.push(['verification',id,body]);state={...state,version:state.version+1,admin_events:[...state.admin_events,{id:11,type:'verification',actor_display_name:'模拟追加管理员',outcome:body.outcome,private_note:body.private_note}]};return{data:{operation_id:body.operation_id,event_id:11,replayed:false,complaint:structuredClone(state)}}},feedbackComplaint:async()=>({}),recordComplaintServiceProgress:async(id,body)=>{calls.push(['service_progress',id,body]);state={...state,version:state.version+1,admin_events:[...state.admin_events,{id:12,type:'service_progress',service_progress_stage:body.stage,maintenance_channel:body.maintenance_channel,handoff_at:body.handed_off_at,public_note:body.public_note}]};return{data:{operation_id:body.operation_id,event_id:12,replayed:false,complaint:structuredClone(state)}}},...overrides}
-  const page=await script('../src/components/admin/ComplaintManagement.vue',{vue:{ref,computed,onMounted(){},onBeforeUnmount:fn=>cleanup.push(fn)},'../../api/violation':{registerEventViolation:overrides.registerEventViolation||(async()=>({}))},'../../api/complaint':api,'../../api/admin':{listUsers:async()=>({data:[{id:9,username:'reporter',real_name:'模拟投诉人',status:'active'},{id:10,username:'subject',real_name:'模拟待核账号',status:'disabled'}]})},'../../api/room':{getRooms:async()=>({data:[]})},'../../composables/complaintForm.js':{complaintTypes,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,positiveId,verificationPayload,feedbackPayload,serviceProgressPayload,impactScopeText},'../ui/feedback':{confirmDialog:overrides.confirmDialog|| (async()=>{})}},'filters,appliedFilters,items,loaded,listError,selectedId,detail,detailError,form,submitting,unknown,readPending,pending,busy,actionError,writeNotice,loadOptions,loadList,openDetail,refreshDetail,changeOutcome,changeSubject,act,retryUnknown,subjectOptions,outcomeOptions,feedbackForm,violationReasons,actViolation,triageForm,repairProgressForm,complaintDisplayType,complaintNumber,sort,sortableColumns,sortIndicator,sortButtonLabel,changeSort,snapshot,snapshotQuery',{crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`}})
+  const page=await script('../src/components/admin/ComplaintManagement.vue',{vue:{ref,computed,onMounted(){},onBeforeUnmount:fn=>cleanup.push(fn)},'../../api/violation':{registerEventViolation:overrides.registerEventViolation||(async()=>({}))},'../../api/complaint':api,'../../api/admin':{listUsers:async()=>({data:[{id:9,username:'reporter',real_name:'模拟投诉人',status:'active'},{id:10,username:'subject',real_name:'模拟待核账号',status:'disabled'}]})},'../../api/room':{getRooms:async()=>({data:[]})},'../../composables/complaintForm.js':{complaintTypes,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,positiveId,verificationPayload,feedbackPayload,serviceProgressPayload,impactScopeText,userFacingComplaintDescription},'../ui/feedback':{confirmDialog:overrides.confirmDialog|| (async()=>{})}},'filters,items,loaded,listError,selectedId,detail,detailError,form,submitting,unknown,readPending,pending,busy,actionError,writeNotice,loadOptions,loadList,openDetail,refreshDetail,changeOutcome,changeSubject,act,retryUnknown,subjectOptions,outcomeOptions,feedbackForm,violationReasons,actViolation,triageForm,repairProgressForm,complaintDisplayType,complaintNumber,sort,sortableColumns,changeSort,snapshot,snapshotQuery',{document:overrides.document,crypto:{randomUUID:()=>`00000000-0000-4000-8000-${String(++uuid).padStart(12,'0')}`}})
   return{...page,calls,cleanup,setState(value){state=value}}
 }
 test('verification guards distinguish facts and reservation rights, known identity and unrelated service without forcing occupancy',()=>{
@@ -34,8 +34,17 @@ test('verification guards distinguish facts and reservation rights, known identi
   assert.throws(()=>verificationPayload(verification({outcome:'service_verified'}),row),/一般服务投诉/)
 })
 test('admin service acceptance freezes public initial arrangement and repair handoff uses existing channel only',async()=>{
- const page=await management();const repair={...base(),type:'service',service_kind:'facility_repair',status:'submitted',version:1,room_id:1,reservation_id:null,initial_priority:null,priority_status:'unconfigured',safety_risk:false,unsafe_area:false,admin_events:[]};page.setState(repair);await page.openDetail(repair.id)
- page.triageForm.value={initialArrangement:'工程模拟初步安排：先核对现场，再通知既有维修渠道。'};await page.act('accept');const accepted=page.calls.find(call=>call[0]==='accept')[2];assert.equal(accepted.initial_arrangement,repair.initial_arrangement||'工程模拟初步安排：先核对现场，再通知既有维修渠道。');assert.equal('triage_priority' in accepted,false);assert.equal('triage_reason' in accepted,false)
+ let confirmations = 0
+ const page=await management({confirmDialog: async () => { confirmations++ }});const repair={...base(),type:'service',service_kind:'facility_repair',status:'submitted',version:1,room_id:1,reservation_id:null,initial_priority:null,priority_status:'unconfigured',safety_risk:false,unsafe_area:false,admin_events:[]};page.setState(repair);await page.openDetail(repair.id)
+ await page.act('accept')
+ assert.equal(page.calls.filter(([action]) => action === 'accept').length, 0)
+ assert.match(page.actionError.value, /下一步安排/)
+ const plan = '联系现有后勤维修渠道，收到回复后更新进度。'
+ page.triageForm.value={initialArrangement:` ${plan} `};await page.act('accept');const accepted=page.calls.find(call=>call[0]==='accept')[2];assert.equal(accepted.initial_arrangement,plan);assert.equal('triage_priority' in accepted,false);assert.equal('triage_reason' in accepted,false)
+ assert.equal(confirmations, 0)
+ assert.equal(page.calls.filter(([action]) => action === 'accept').length, 1)
+ assert.equal(page.detail.value.status, 'processing')
+ assert.match(page.writeNotice.value, /工单已受理/)
  await page.openDetail(repair.id);page.repairProgressForm.value={stage:'handoff',maintenance_channel:'现有后勤报修渠道（工程模拟）',handed_off_at:'2026-10-30T09:10',public_note:'工程模拟已转交，等待渠道确认；非真实派单。'};await page.act('service_progress');const progress=page.calls.find(call=>call[0]==='service_progress')[2];assert.equal(progress.stage,'handoff');assert.equal(progress.handed_off_at,'2026-10-30T09:10:00+08:00');assert.match(progress.maintenance_channel,/现有后勤/)
 })
 test('management list forwards applied real filters and detail starts with no guessed subject or identity confirmation',async()=>{
@@ -52,16 +61,38 @@ test('management list defaults to newest first and sorts each data column on pag
   await page.changeSort('reporter');assert.equal(page.calls.at(-1)[1].sort_direction,'desc')
   await page.changeSort('priority');assert.equal(page.calls.at(-1)[1].sort_by,'priority');assert.equal(page.calls.at(-1)[1].sort_direction,'asc');assert.equal(page.calls.at(-1)[1].page,1)
   assert.deepEqual(Array.from(page.sortableColumns,column=>column.key),['ticket_no','type','priority','status','submitted_at','reporter','service_target'])
-  assert.equal(page.sortIndicator('priority'),'↑');assert.match(page.sortButtonLabel(page.sortableColumns[2]),/当前升序/)
+  const requestCount = page.calls.length
+  assert.equal(await page.changeSort('details'), false)
+  assert.equal(page.calls.length, requestCount)
 })
 test('acceptance refreshes real processing state while later administrator append does not replace first handler',async()=>{
   const page=await management();await page.openDetail(88);await page.act('accept')
   assert.equal(page.detail.value.status,'processing');assert.equal(page.detail.value.handler.id,1)
-  page.form.value=verification();await page.act('verification');assert.equal(page.detail.value.handler.id,1);assert.equal(page.detail.value.admin_events[1].actor_display_name,'模拟追加管理员');assert.match(page.writeNotice.value,/提醒不计违规/)
+  assert.equal('initial_arrangement' in page.calls.find(([action]) => action === 'accept')[2], false)
+  page.form.value=verification();await page.act('verification');assert.equal(page.detail.value.handler.id,1);assert.equal(page.detail.value.admin_events[1].actor_display_name,'模拟追加管理员');assert.match(page.writeNotice.value,/独立提醒已保存/)
 })
 test('competing admin acceptance conflict reloads server state and preserves verification draft instead of overwriting first handler',async()=>{
   const page=await management({acceptComplaint:async()=>{page.setState({...base(),status:'processing',version:2,handler:{id:2,display_name:'先受理管理员'}});throw{status:409,message:'已受理'}}})
-  await page.openDetail(88);page.form.value.private_note='工程模拟草稿保留';await page.act('accept');assert.equal(page.detail.value.handler.id,2);assert.match(page.actionError.value,/刷新后的真实进度/);assert.equal(page.form.value.private_note,'工程模拟草稿保留')
+  await page.openDetail(88);page.form.value.private_note='工程模拟草稿保留';await page.act('accept');assert.equal(page.detail.value.handler.id,2);assert.match(page.actionError.value,/页面已请求刷新，填写内容保留/);assert.equal(page.form.value.private_note,'工程模拟草稿保留')
+})
+test('a failed server sort keeps the direction of the visible results', async () => {
+  const page = await management({ listAdminComplaints: async query => {
+    if (query.sort_by === 'priority') throw new Error('列表读取失败')
+    return { data: { items: [base()], total: 1, page: query.page, page_size: query.page_size, server_now: '2026-10-30T09:00+08:00' } }
+  } })
+  await page.loadList()
+  assert.equal(await page.changeSort('priority'), false)
+  assert.equal(page.sort.value.key, 'submitted_at')
+  assert.equal(page.sort.value.direction, 'desc')
+  assert.equal(page.items.value[0].id, 88)
+})
+test('a linked audit or notification event scrolls to the corresponding timeline record in the same dialog', async () => {
+  const visits = []
+  const page = await management({ document: { getElementById(id) { return { scrollIntoView() { visits.push(id) } } } } })
+  page.setState({ ...base(), status: 'processing', admin_events: [{ id: 204, type: 'accepted' }] })
+  await page.openDetail(88, 204)
+  assert.equal(page.selectedId.value, 88)
+  assert.deepEqual(visits, ['complaint-source-event-204'])
 })
 test('unknown operation retries same endpoint, id, version and immutable body without duplicate automatic writes',async()=>{
   const bodies=[];let page
@@ -97,10 +128,10 @@ test('actual public record SSR shows processing and public timeline without mana
   const compiled=compileTemplate({source:descriptor.template.content,id:'complaint-record',filename:'ComplaintRecord.vue',ssr:true,ssrCssVars:[]}),context=vm.createContext({}),module=new vm.SourceTextModule(compiled.code,{context})
   assert.equal(compiled.errors.length,0)
   await module.link(specifier=>{const values=specifier==='vue'?vue:ssr;return new vm.SyntheticModule(Object.keys(values),function(){for(const[key,value]of Object.entries(values))this.setExport(key,value)},{context})});await module.evaluate()
-  const record={...base(),status:'processing',handler:{display_name:'模拟首受理人'},accepted_at:'2026-10-30T09:00+08:00',events:[{id:1,type:'accepted',created_at:'2026-10-30T09:00+08:00',public_note:'开始核查'},{id:2,type:'verification',created_at:'2026-10-30T10:00+08:00',outcome:'identity_pending',public_note:'正在核实相关情况'}],admin_events:[{id:2,private_note:'PRIVATE_SECRET_NEVER_PUBLIC',identity_basis:'IDENTITY_SECRET',subject:{id:10,real_name:'SUBJECT_SECRET'}}]}
-  const app=createSSRApp({props:['record','targetProgress'],setup:()=>({view:{},complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,formatCampusDateTime:value=>value,eventLabel:event=>({submitted:'本人提交',accepted:'已受理并说明初步安排',verification:'核实',feedback:'正式反馈',service_progress:'维修进度'}[event.type]||event.type)}),ssrRender:module.namespace.ssrRender},{record});app.component('ProtectedAttachment',{render:()=>null})
+  const record={...base(),type:'service',service_kind:'facility_repair',fault_type:'网络或设备',impact_scope:'one_seat',safety_risk:false,unsafe_area:false,initial_priority:3,triaged_reason:'工程模拟分级说明',status:'processing',description:'【设施报修】故障类型：网络或设备；影响范围：one_seat；安全风险：无安全风险。系统自动分级：3级（3级 · 一个座位或单台设施不可用）。\n具体情况：\n路由器指示灯不亮，附近无法连接网络。',service_target:{kind:'acceptance',status:'overdue'},handler:{display_name:'模拟首受理人'},accepted_at:'2026-10-30T09:00+08:00',events:[{id:1,type:'accepted',created_at:'2026-10-30T09:00+08:00',public_note:'开始核查'},{id:2,type:'verification',created_at:'2026-10-30T10:00+08:00',outcome:'identity_pending',public_note:'正在核实相关情况'},{id:3,type:'triaged',triage_priority:4,triage_reason:'工程模拟历史核定说明',created_at:'2026-10-30T10:30+08:00'}],admin_events:[{id:2,private_note:'PRIVATE_SECRET_NEVER_PUBLIC',identity_basis:'IDENTITY_SECRET',subject:{id:10,real_name:'SUBJECT_SECRET'}}]}
+  const app=createSSRApp({props:['record','view'],setup:()=>({view:{},complaintTypes,serviceTopics,complaintDisplayType,complaintNumber,complaintStatuses,verificationOutcomes,reservationStatuses,impactScopeText,descriptionText:computed(()=>userFacingComplaintDescription(record)),formatCampusDateTime:value=>value,eventLabel:event=>({submitted:'本人提交',accepted:'已受理并说明初步安排',verification:'核实',feedback:'正式反馈',service_progress:'维修进度'}[event.type]||event.type)}),ssrRender:module.namespace.ssrRender},{record,view:{}});app.component('ProtectedAttachment',{render:()=>null})
   const html=await ssr.renderToString(app)
- assert.match(html,/处理中/);assert.match(html,/已受理并说明初步安排/);assert.match(html,/身份待核/);assert.match(html,/正在核实相关情况/);assert.doesNotMatch(html,/PRIVATE_SECRET|IDENTITY_SECRET|SUBJECT_SECRET/)
+  assert.match(html,/处理中/);assert.match(html,/已受理并说明初步安排/);assert.match(html,/身份待核/);assert.match(html,/正在核实相关情况/);assert.match(html,/路由器指示灯不亮，附近无法连接网络/);assert.match(html,/网络或设备/);assert.match(html,/一个座位或单台设施不能使用/);assert.doesNotMatch(html,/one_seat|系统自动分级|当前优先级|核定说明|核定优先级|服务端已确认超时|确认受理目标|PRIVATE_SECRET|IDENTITY_SECRET|SUBJECT_SECRET/)
 })
 test('admin complaint tab is lazy on first use and retains state after leaving the tab; grouped nav keeps the entry',async()=>{
   const page=await adminShell()

@@ -1,7 +1,6 @@
 <script setup>
 import { onBeforeUnmount, watch } from 'vue'
 import { getCampusComplaintPhoto, getCampusComplaintThumbnail, getComplaint, withdrawComplaint, confirmComplaintFeedback, objectComplaintFeedback, respondComplaintFeedback, updateComplaintVisibility } from '../api/complaint'
-import { useServiceTargetClock } from '../composables/useServiceTargetClock.js'
 import { visibilityLabels } from '../composables/complaintVisibility.js'
 import { confirmDialog } from '../components/ui/feedback'
 import ComplaintRecord from '../components/ComplaintRecord.vue'
@@ -37,7 +36,6 @@ const {
   publicationCategory,
   publicationRoom,
   actionLabels,
-  targetClock,
   load,
   act,
   openResponseDialog,
@@ -59,7 +57,6 @@ const {
   respondComplaintFeedback,
   updateComplaintVisibility,
   confirmDialog,
-  useServiceTargetClock,
   crypto
 })
 
@@ -81,7 +78,7 @@ onBeforeUnmount(dispose)
         <SButton v-if="unknown" :loading="submitting" @click="retryUnknown">重试上次操作</SButton>
       </SBanner>
       <SBanner v-if="writeNotice" type="success" :title="writeNotice" />
-      <ComplaintRecord v-if="record && !loading" :record="record" :view="{ targetProgress: targetClock.progress(record), compact: true }" />
+      <ComplaintRecord v-if="record && !loading" :record="record" />
       <section v-if="record && !loading" class="owner-visibility" aria-label="可见范围">
         <div class="visibility-heading">
           <div><h3>可见范围</h3><p class="muted">{{ visibilityLabels[visibilityDraft ? visibilityDraft.visibility : currentVisibility] }}</p></div>

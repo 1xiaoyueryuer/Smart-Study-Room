@@ -1,8 +1,7 @@
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { getCampusComplaintPhoto, getCampusComplaintThumbnail, listCampusComplaints, listMyComplaints, getComplaint } from '../api/complaint'
-import { useServiceTargetClock } from '../composables/useServiceTargetClock.js'
 import { complaintStatuses, complaintNumber } from '../composables/complaintForm.js'
 import ComplaintForm from '../components/ComplaintForm.vue'
 import ComplaintCampusCard from '../components/ComplaintCampusCard.vue'
@@ -15,15 +14,14 @@ import RecordPageControls from '../components/RecordPageControls.vue'
 import { useComplaintsWorkspace } from '../composables/useComplaintsWorkspace.js'
 
 const route = useRoute()
-const formComponent = ref(null)
 const {
   pager, campusPager, campusItems, campusLoading, campusLoaded, campusError, campusSnapshot,
   audience, fields, items, loading, loaded, error, filters, snapshot, snapshotQuery, formOpen,
   category, selectedId, detail, detailLoading, detailError, categories, visibleItems,
   categoryOf, roomOf, titleOf, timeOf, selectCategory, selectItem, closeDetail, created,
-  toggleForm, showAudience, load, targetClock, dispose
+  toggleForm, showAudience, load, dispose
 } = useComplaintsWorkspace({
-  route, formComponent, getComplaint, listMyComplaints, listCampusComplaints, useServiceTargetClock
+  route, getComplaint, listMyComplaints, listCampusComplaints
 })
 onMounted(load)
 onBeforeUnmount(dispose)
@@ -39,7 +37,7 @@ onBeforeUnmount(dispose)
     </header>
 
     <section v-if="formOpen" class="card form-panel">
-      <ComplaintForm ref="formComponent" :initial-type="String(route.query.type || 'service')" :initial-reservation-id="route.query.reservation_id || null" @created="created" />
+      <ComplaintForm :initial-type="String(route.query.type || 'service')" :initial-reservation-id="route.query.reservation_id || null" @created="created" />
     </section>
 
     <nav class="complaint-audiences" aria-label="求助可见范围">
@@ -75,7 +73,7 @@ onBeforeUnmount(dispose)
 
       <ComplaintDetailPanel
         :selection="{ selectedId, emptyList: !visibleItems.length }"
-        :content="{ detail, loading: detailLoading, error: detailError, targetProgress: detail && !detailLoading ? targetClock.progress(detail) : null }"
+        :content="{ detail, loading: detailLoading, error: detailError }"
         @close="closeDetail"
         @retry="selectItem({id:selectedId})"
       />

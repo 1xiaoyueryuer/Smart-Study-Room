@@ -13,9 +13,7 @@ export function useDatePickerCalendar({ props, emit, dialogOpen, hide }) {
     return `${String(d.getFullYear()).padStart(4, '0')}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
   }
   function todayDate() {
-    const now = new Date()
-    if (!props.dialogTitle) return now
-    const campusDay = formatCampusDateTime(now.toISOString()).slice(0, 10)
+    const campusDay = formatCampusDateTime(new Date().toISOString()).slice(0, 10)
     return new Date(`${campusDay}T00:00:00`)
   }
 
